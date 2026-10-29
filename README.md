@@ -211,7 +211,11 @@ In integrated mode, the AkesoEDR agent loads `akesoav.dll` via `LoadLibrary` and
 
 ## License
 
-MIT License. See [LICENSE](LICENSE).
+Derek Martin’s original contributions are licensed under the [MIT License](LICENSE). Third-party components remain subject to their respective licenses and notices.
+
+The UPX-compatible implementation references UCL and UPX. Source comparison found no wholesale copy in the versions reviewed, but does not establish independent authorship or resolve all third-party licensing questions.
+
+Support, integration, custom development and maintenance are not included. Any such work by Derek Martin requires a separate paid agreement. Purchasing services is not required to exercise rights granted under the MIT License.
 
 ## Disclaimer
 
