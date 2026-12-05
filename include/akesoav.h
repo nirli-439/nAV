@@ -165,6 +165,25 @@ AKAV_API akav_error_t akav_siem_start_jsonl(_In_ akav_engine_t* engine,
                                            _In_opt_z_ const char* path);
 AKAV_API akav_error_t akav_siem_stop_jsonl(_In_ akav_engine_t* engine);
 
+/* -- Quarantine vault (AES-256-GCM, DPAPI-protected key, SQLite index) --
+ * All paths are UTF-8. Calls are serialized internally.
+ * akav_quarantine_file: encrypts the file into the vault and deletes the original.
+ *   *original_removed = 0 if the original could not be deleted (locked); deletion
+ *   is then scheduled for next reboot. */
+AKAV_API akav_error_t akav_quarantine_file(_In_z_ const char* vault_dir, _In_z_ const char* path,
+                                         _In_opt_z_ const char* malware_name,
+                                         _In_opt_z_ const char* signature_id,
+                                         _Out_writes_z_(id_len) char* out_id, size_t id_len,
+                                         _Out_opt_ int* original_removed);
+AKAV_API akav_error_t akav_quarantine_restore(_In_z_ const char* vault_dir, _In_z_ const char* vault_id,
+                                            _In_opt_z_ const char* restore_path);
+AKAV_API akav_error_t akav_quarantine_delete(_In_z_ const char* vault_dir, _In_z_ const char* vault_id);
+/* Writes a JSON array of entries. Returns AKAV_ERROR_NOMEM if buf is too small;
+ * *needed always receives the required size (including NUL). */
+AKAV_API akav_error_t akav_quarantine_list_json(_In_z_ const char* vault_dir,
+                                              _Out_writes_opt_(buf_len) char* buf, size_t buf_len,
+                                              _Out_ size_t* needed);
+
 /* -- Defaults -- */
 AKAV_API void akav_scan_options_default(_Out_ akav_scan_options_t* opts);
 

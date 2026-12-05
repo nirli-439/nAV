@@ -1,0 +1,170 @@
+"""Local dashboard + JSON API (127.0.0.1 only)."""
+import json
+import logging
+import os
+import subprocess
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import actions
+import config
+import store
+import updater
+
+log = logging.getLogger("web")
+INDEX = config.ROOT / "gui" / "index.html"
+
+
+def make_handler(agent):
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def js(self, obj, code=200):
+            b = json.dumps(obj, default=str).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+
+        def body(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            return json.loads(self.rfile.read(n) or b"{}")
+
+        def do_GET(self):
+            path, _, qs = self.path.partition("?")
+            q = dict(p.split("=", 1) for p in qs.split("&") if "=" in p)
+            if path in ("/", "/index.html"):
+                b = INDEX.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(b)))
+                self.end_headers()
+                self.wfile.write(b)
+            elif path == "/api/state":
+                self.js(agent.state())
+            elif path == "/api/events":
+                kinds = q.get("kinds")
+                self.js(store.events(int(q.get("limit", 200)), kinds.split(",") if kinds else None,
+                                     float(q.get("since", 0))))
+            elif path == "/api/scans":
+                self.js(store.scans(100))
+            elif path.startswith("/api/scan/"):
+                r = store.scan(path.rsplit("/", 1)[-1])
+                self.js(r or {"error": "not found"}, 200 if r else 404)
+            elif path == "/api/quarantine":
+                self.js(actions.quarantine_list())
+            elif path == "/api/allowlist":
+                self.js(store.allowlist())
+            elif path == "/api/config":
+                self.js(config.load())
+            elif path == "/api/counters":
+                self.js(store.counters(int(q.get("days", 30))))
+            elif path == "/api/update":
+                self.js(agent.jobs.update_state)
+            elif path == "/api/modules":
+                self.js(agent.modules.list())
+            elif path.startswith("/api/modules/"):
+                self.js(agent.modules.get(path.rsplit("/", 1)[-1]).info())
+            else:
+                self.js({"error": "not found"}, 404)
+
+        def do_POST(self):
+            # custom header => browsers must preflight cross-origin requests, which we never approve
+            if self.headers.get("X-Akeso") != "1":
+                return self.js({"error": "forbidden"}, 403)
+            path = self.path
+            try:
+                b = self.body()
+                if path == "/api/scan":
+                    kind = b.get("kind", "manual")
+                    paths = [b["path"].strip().strip('"')] if b.get("path") else None
+                    self.js(agent.jobs.start_scan(kind, paths, b.get("options")))
+                elif path == "/api/scan/stop":
+                    agent.jobs.stop_scan()
+                    self.js({"ok": True})
+                elif path == "/api/scan/delete":
+                    store.delete_scan(b["id"])
+                    self.js({"ok": True})
+                elif path == "/api/update":
+                    self.js({"started": agent.jobs.run_update()})
+                elif path == "/api/realtime":
+                    if b.get("pause"):
+                        agent.rt.pause(int(b["pause"]))
+                    elif b.get("enabled") is True:
+                        agent.rt.paused_until = 0
+                        agent.modules.set_enabled("realtime", True)
+                    elif b.get("enabled") is False:
+                        agent.modules.set_enabled("realtime", False)
+                    self.js({"ok": True})
+                elif path.startswith("/api/modules/"):
+                    # /api/modules/<id>/enable  {on}  |  /settings {..}  |  /action {name, args}
+                    _, _, _, mid, op = path.split("/", 4)
+                    if op == "enable":
+                        self.js(agent.modules.set_enabled(mid, bool(b.get("on"))))
+                    elif op == "settings":
+                        self.js(agent.modules.update_settings(mid, b))
+                    elif op == "action":
+                        self.js(agent.modules.action(mid, b.get("name", ""), b.get("args")))
+                    else:
+                        self.js({"error": "not found"}, 404)
+                elif path == "/api/quarantine/restore":
+                    ok, entry = actions.quarantine_restore(b["id"])
+                    if ok:
+                        agent.reload_engine()
+                        store.add_event("restored", "info", "Restored from quarantine (and allowed)",
+                                        entry["original_path"] if entry else "", "user")
+                    self.js({"ok": ok})
+                elif path == "/api/quarantine/delete":
+                    ok = actions.quarantine_delete(b["id"])
+                    if ok:
+                        store.add_event("deleted", "info", "Deleted from quarantine", b["id"], "user")
+                    self.js({"ok": ok})
+                elif path == "/api/quarantine/file":
+                    rc, vid, removed = actions.quarantine(b["path"], b.get("name", "Manual"), "manual")
+                    if rc == 0:
+                        store.add_event("threat", "critical", "Manually quarantined: " + b.get("name", ""), b["path"],
+                                        "user", {"vault_id": vid, "action": "quarantined"})
+                    self.js({"ok": rc == 0, "id": vid, "removed": removed})
+                elif path == "/api/allow":
+                    sha = b.get("sha256") or actions.sha256_file(b["path"])
+                    store.allow_add(sha, b.get("path", ""), b.get("note", "allowed by user"))
+                    agent.reload_engine()
+                    store.add_event("info", "info", "File allowed", b.get("path", sha), "user")
+                    self.js({"ok": True, "sha256": sha})
+                elif path == "/api/allow/remove":
+                    store.allow_remove(b["sha256"])
+                    agent.reload_engine()
+                    self.js({"ok": True})
+                elif path == "/api/config":
+                    cfg = config.load()
+                    for section, vals in b.items():
+                        if isinstance(vals, dict) and section in cfg:
+                            cfg[section].update(vals)
+                    config.save(cfg)
+                    agent.apply_config()
+                    self.js(config.load())
+                elif path == "/api/reveal":
+                    p = b.get("path", "")
+                    target = p if os.path.exists(p) else os.path.dirname(p)
+                    if not os.path.exists(target):
+                        raise RuntimeError("Path no longer exists")
+                    subprocess.Popen(["explorer", "/select,", os.path.normpath(p)] if os.path.isfile(p)
+                                     else ["explorer", os.path.normpath(target)])
+                    self.js({"ok": True})
+                else:
+                    self.js({"error": "not found"}, 404)
+            except Exception as e:
+                log.exception("api %s", path)
+                self.js({"error": str(e)}, 400)
+    return H
+
+
+def serve(agent, port):
+    srv = ThreadingHTTPServer(("127.0.0.1", port), make_handler(agent))
+    threading.Thread(target=srv.serve_forever, daemon=True, name="web").start()
+    log.info("dashboard on http://127.0.0.1:%d", port)
+    return srv

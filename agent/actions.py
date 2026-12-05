@@ -1,0 +1,174 @@
+"""What happens when something is detected: kill, quarantine, record, notify."""
+import ctypes
+import hashlib
+import logging
+import os
+import threading
+from ctypes import wintypes
+
+import config
+import store
+
+log = logging.getLogger("actions")
+notify_cb = None          # set by main: fn(title, message)
+_q_lock = threading.Lock()
+
+# ---------------------------------------------------------------- quarantine via DLL
+_dll = ctypes.CDLL(str(config.DLL_PATH))
+_dll.akav_quarantine_file.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p,
+                                      ctypes.c_char_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_int)]
+_dll.akav_quarantine_restore.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p]
+_dll.akav_quarantine_delete.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
+_dll.akav_quarantine_list_json.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_size_t,
+                                           ctypes.POINTER(ctypes.c_size_t)]
+VAULT = str(config.QUARANTINE_DIR).encode("utf-8")
+
+
+def quarantine(path, name, sig):
+    out = ctypes.create_string_buffer(64)
+    removed = ctypes.c_int()
+    with _q_lock:
+        rc = _dll.akav_quarantine_file(VAULT, path.encode("utf-8"), (name or "").encode("utf-8"),
+                                       (sig or "").encode("utf-8"), out, 64, ctypes.byref(removed))
+    return rc, out.value.decode(), bool(removed.value)
+
+
+def quarantine_list():
+    import json
+    need = ctypes.c_size_t()
+    with _q_lock:
+        _dll.akav_quarantine_list_json(VAULT, None, 0, ctypes.byref(need))
+        buf = ctypes.create_string_buffer(need.value + 1024)
+        rc = _dll.akav_quarantine_list_json(VAULT, buf, len(buf), ctypes.byref(need))
+    return json.loads(buf.value.decode("utf-8", "replace")) if rc == 0 else []
+
+
+def quarantine_restore(vid):
+    entry = next((e for e in quarantine_list() if e["id"] == vid), None)
+    with _q_lock:
+        rc = _dll.akav_quarantine_restore(VAULT, vid.encode(), None)
+    if rc == 0 and entry:
+        # Restoring means "I trust this file" - allowlist it so real-time won't re-quarantine it.
+        store.allow_add(entry["sha256"], entry["original_path"], "restored from quarantine")
+    return rc == 0, entry
+
+
+def quarantine_delete(vid):
+    with _q_lock:
+        return _dll.akav_quarantine_delete(VAULT, vid.encode()) == 0
+
+
+# ---------------------------------------------------------------- processes
+k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+psapi = ctypes.WinDLL("psapi")
+PROCESS_TERMINATE, PROCESS_QUERY_LIMITED = 0x0001, 0x1000
+
+
+def process_image(pid):
+    h = k32.OpenProcess(PROCESS_QUERY_LIMITED, False, pid)
+    if not h:
+        return None
+    try:
+        buf = ctypes.create_unicode_buffer(32768)
+        n = wintypes.DWORD(len(buf))
+        if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)):
+            return buf.value
+    finally:
+        k32.CloseHandle(h)
+    return None
+
+
+def all_pids():
+    arr = (wintypes.DWORD * 8192)()
+    got = wintypes.DWORD()
+    psapi.EnumProcesses(arr, ctypes.sizeof(arr), ctypes.byref(got))
+    return list(arr[: got.value // 4])
+
+
+def kill_pid(pid):
+    h = k32.OpenProcess(PROCESS_TERMINATE, False, pid)
+    if not h:
+        return False
+    try:
+        return bool(k32.TerminateProcess(h, 1))
+    finally:
+        k32.CloseHandle(h)
+
+
+def kill_processes_using(path):
+    target = os.path.normcase(os.path.abspath(path))
+    killed = []
+    for pid in all_pids():
+        img = process_image(pid)
+        if img and os.path.normcase(img) == target and pid != os.getpid():
+            if kill_pid(pid):
+                killed.append(pid)
+    return killed
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def is_allowed(path):
+    try:
+        allowed = {a["sha256"] for a in store.allowlist()}
+        return bool(allowed) and sha256_file(path) in allowed
+    except OSError:
+        return False
+
+
+def notify(title, msg):
+    if notify_cb and config.load()["actions"].get("notify", True):
+        try:
+            notify_cb(title, msg)
+        except Exception:
+            log.exception("notify failed")
+
+
+# ---------------------------------------------------------------- main entry
+def handle(path, result, source, pid=None):
+    """result: scan result dict with found=True. source: realtime|process|scan:<id>|usb"""
+    cfg = config.load()["actions"]
+    name = result.get("malware_name") or "Unknown"
+    heuristic = result.get("scanner_id") == "heuristic"
+    if is_allowed(path):
+        return {"action": "allowed"}
+    score = float(result.get("heuristic_score") or 0)
+    hq = int(cfg.get("quarantine_heuristic_min_score") or 0)
+    do_quarantine = cfg.get("auto_quarantine", True) and (not heuristic or (hq > 0 and score >= hq))
+    detail = {k: result.get(k) for k in ("malware_name", "signature_id", "scanner_id", "file_type",
+                                         "heuristic_score", "size")}
+    killed = []
+    if do_quarantine and cfg.get("kill_process", True):
+        if pid:
+            if kill_pid(pid):
+                killed.append(pid)
+        killed += [p for p in kill_processes_using(path) if p not in killed]
+    action = "alert"
+    if do_quarantine:
+        rc, vid, removed = quarantine(path, name, result.get("signature_id"))
+        if rc == 0:
+            action = "quarantined" if removed else "quarantined-pending-reboot"
+            detail["vault_id"] = vid
+        else:
+            action = "quarantine-failed"
+    detail.update(action=action, killed=killed)
+    if heuristic and action == "alert":
+        store.add_event("alert", "warning", name, path, source, detail)
+        store.bump("alerts")
+        notify("Suspicious file", "%s\n%s" % (os.path.basename(path), name))
+    else:
+        store.add_event("threat", "critical", name, path, source, detail)
+        store.bump("threats")
+        verb = {"quarantined": "Quarantined", "quarantined-pending-reboot": "Quarantined (removal at reboot)",
+                "quarantine-failed": "FAILED to quarantine"}.get(action, "Detected")
+        notify("Threat blocked" if action.startswith("quarantined") else "Threat detected",
+               "%s: %s\n%s%s" % (verb, name, os.path.basename(path),
+                                  ("\nKilled process %s" % ", ".join(map(str, killed))) if killed else ""))
+    log.warning("%s %s %s (%s)", action, name, path, source)
+    return detail

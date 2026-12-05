@@ -192,6 +192,9 @@ static akav_error_t load_sections(akav_scanner_t* scanner)
         if (data) {
             scanner->yara_loaded =
                 akav_yara_load_section(&scanner->yara, data, yara_sec->size);
+            if (!scanner->yara_loaded)
+                fprintf(stderr, "[scanner] YARA section failed to compile: %s\n",
+                        scanner->yara.compile_error);
         }
     }
 
@@ -596,10 +599,17 @@ int akav_scanner_run_heuristics(const akav_scanner_t* scanner,
 
     /* ── Sum scores ─────────────────────────────────────────────── */
 
+    /* String indicators (URLs, IPs, "cmd.exe", base64) are present in plenty of
+     * legitimate software, so on their own they must never push a file over the
+     * threshold: cap their combined contribution. */
+    const int AKAV_STRING_SCORE_CAP = 25;
+    int string_score = string_result.total_score > AKAV_STRING_SCORE_CAP
+                     ? AKAV_STRING_SCORE_CAP : string_result.total_score;
+
     int total_score = pe_result.total_score
                     + entropy_result.total_score
                     + import_result.total_score
-                    + string_result.total_score
+                    + string_score
                     + ml_score;
 
     result->heuristic_score = (double)total_score;

@@ -1,4 +1,5 @@
 #include "engine_internal.h"
+#include "util_u8.h"
 #include "file_type.h"
 #include "parsers/safe_reader.h"
 #include "parsers/zip.h"
@@ -53,6 +54,36 @@ akav_error_t Engine::load_plugins(const char* plugin_dir)
 
     fprintf(stderr, "[engine] Loaded %d plugin(s) from '%s'\n", loaded, plugin_dir);
     return AKAV_OK;
+}
+
+/* Directory holding *_weights.json / ml_model.json:
+ *   1. config_path passed to akav_engine_init (if it is a directory)
+ *   2. <directory of the module containing the engine>\config
+ *   3. "config" relative to the working directory (legacy behaviour) */
+std::string Engine::resolve_config_dir() const
+{
+    if (!config_path_.empty()) {
+        DWORD a = akav_GetFileAttributesU8(config_path_.c_str());
+        if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY))
+            return config_path_;
+    }
+    HMODULE mod = NULL;
+    char module_path[MAX_PATH] = {0};
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                           GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           (LPCSTR)&akav_engine_version, &mod) &&
+        GetModuleFileNameA(mod, module_path, MAX_PATH))
+    {
+        char* slash = strrchr(module_path, '\\');
+        if (slash) {
+            *slash = '\0';
+            std::string dir = std::string(module_path) + "\\config";
+            DWORD a = GetFileAttributesA(dir.c_str());
+            if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY))
+                return dir;
+        }
+    }
+    return "config";
 }
 
 akav_error_t Engine::init(const char* config_path)
@@ -423,7 +454,7 @@ akav_error_t Engine::scan_buffer(const uint8_t* buf, size_t len, const char* nam
     {
         /* Ensure weights are loaded (lazy init, safe to call multiple times) */
         if (!scanner_.heuristic_weights_loaded) {
-            akav_scanner_load_heuristic_weights(&scanner_, "config");
+            akav_scanner_load_heuristic_weights(&scanner_, resolve_config_dir().c_str());
         }
 
         akav_scanner_run_heuristics(&scanner_, buf, len,
@@ -782,8 +813,10 @@ akav_error_t Engine::scan_file(const char* path, const akav_scan_options_t* opts
     }
 
     /* Open file and get metadata */
-    HANDLE hFile = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ, NULL,
-                               OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    /* UTF-8 path; share everything so we never block the app writing/renaming the file */
+    HANDLE hFile = akav_CreateFileU8(path, GENERIC_READ,
+                                     FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                     NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
     if (hFile == INVALID_HANDLE_VALUE)
         return AKAV_ERROR_IO;
 
@@ -886,6 +919,24 @@ akav_error_t Engine::scan_file(const char* path, const akav_scan_options_t* opts
 
     akav_error_t err = scan_buffer(buf, buf_size, filename, opts, result);
     free(buf);
+
+    /* A heuristic-only verdict (no signature/YARA match) on a file carrying a
+     * valid Authenticode signature is overwhelmingly a false positive (installers,
+     * runtimes, drivers). Downgrade it to clean, keep the score for visibility. */
+    if (err == AKAV_OK && result->found && opts->use_whitelist && whitelist_ &&
+        strcmp(result->scanner_id, "heuristic") == 0 &&
+        whitelist_->has_valid_signature(path))
+    {
+        result->found = 0;
+        result->malware_name[0] = '\0';
+        result->signature_id[0] = '\0';
+        result->scanner_id[0] = '\0';
+        if (result->warning_count < AKAV_MAX_WARNINGS) {
+            strncpy_s(result->warnings[result->warning_count], AKAV_MAX_WARNING_LEN,
+                      "Heuristic verdict suppressed: valid Authenticode signature", _TRUNCATE);
+            result->warning_count++;
+        }
+    }
 
     /* Store result in cache (if scan succeeded and cache enabled) */
     if (err == AKAV_OK && opts->use_cache && cache_) {

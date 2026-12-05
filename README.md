@@ -1,8 +1,45 @@
-# AkesoAV
+# nAV
 
-<p align="center">
-  <img src="akeso-av-logo.jpg" alt="AkesoAV Logo" width="300">
-</p>
+**nAV** is a personal antivirus suite for Windows by **nir-hl**. It is a fork of
+[AkesoAV](https://github.com/derekxmartin/AkesoAV) by Derek Martin: the scan engine comes from AkesoAV,
+and everything around it (real-time agent, protection modules, dashboard, kernel driver, installer) was built for nAV.
+
+## Protection modules
+
+Each module is switched on or off in the dashboard's **Protection** tab (http://127.0.0.1:8765).
+
+| Module | What it does |
+|---|---|
+| Real-Time Protection | Scans files as they are created or changed, scans every program as it starts and kills it if malicious, auto-scans USB drives. The optional **nAVFlt** kernel minifilter blocks known malware before it can run. |
+| Malware Protection | Signature engine (1.6M+ hashes, 5,000+ YARA rules, updated every 6 h), scheduled quick/full scans, encrypted quarantine. |
+| Web Protection | Local filtering DNS resolver: about 960k malware, phishing and scam domains blocked for every browser and app; encrypted DNS to Quad9; optional ad/tracker blocking. |
+| Ransomware Protection | Hidden decoy files and mass-encryption detection; freezes the program doing the encrypting; blocks shadow-copy/backup deletion; automatic recovery snapshots. |
+| Exploit Protection | Rules similar to Defender's attack-surface-reduction (ASR) rules (Office/PDF/browser spawning shells, PowerShell download cradles / "ClickFix", LOLBin downloaders, LSASS dumping), Windows exploit mitigations for Office and PDF readers, and the vulnerable-driver blocklist. |
+| VPN | WireGuard, installed with nAV. Import a WireGuard config from any provider (e.g. Proton VPN Free) or your own server; kill switch for full-tunnel configs. |
+
+## Install
+
+```powershell
+powershell -ExecutionPolicy Bypass -File install.ps1            # install / update (asks for admin)
+powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall
+driver\install-driver.ps1 -EnableTestSigning                     # optional kernel driver, see driver/README.md
+```
+
+- Program: `C:\Program Files\nAV`
+- Data: `C:\ProgramData\nAV` (signatures, quarantine, logs, config)
+- Agent: scheduled task **nAV Agent**
+
+See [agent/README.md](agent/README.md) and [driver/README.md](driver/README.md).
+
+## Credits
+
+- Scan engine: [AkesoAV](https://github.com/derekxmartin/AkesoAV) by Derek Martin (MIT).
+- Signatures and block lists: YARA Forge, VirusShare, abuse.ch (MalwareBazaar, URLhaus, ThreatFox), HaGeZi, Phishing Army.
+- VPN: [WireGuard](https://www.wireguard.com/).
+
+---
+
+# The scan engine (from AkesoAV)
 
 A proof-of-concept antivirus scan engine for Windows x64, built in C/C++ with a multi-layered detection pipeline covering file signatures, heuristic analysis, archive unpacking, x86 emulation, and plugin extensibility.
 

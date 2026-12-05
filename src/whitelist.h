@@ -81,6 +81,13 @@ public:
      */
     bool is_signer_trusted(const char* file_path) const;
 
+    /**
+     * True if the file carries a valid embedded Authenticode signature from
+     * ANY publisher whose chain verifies (WinVerifyTrust == ERROR_SUCCESS).
+     * Used to suppress heuristic-only verdicts, never signature/YARA matches.
+     */
+    bool has_valid_signature(const char* file_path) const;
+
     /* ── Bulk operations ────────────────────────────────────────── */
 
     /**

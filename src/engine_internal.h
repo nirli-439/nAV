@@ -74,6 +74,7 @@ public:
 private:
     std::atomic<bool> initialized_{false};
     std::string config_path_;
+    std::string resolve_config_dir() const;
     std::string db_version_str_;
     akav_scanner_t scanner_{};
     bool scanner_loaded_{false};

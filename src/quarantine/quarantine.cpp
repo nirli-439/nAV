@@ -9,6 +9,7 @@
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include "util_u8.h"
 #include <bcrypt.h>
 #include <dpapi.h>
 #include <sddl.h>    /* ConvertSidToStringSid, ConvertStringSecurityDescriptorToSecurityDescriptor */
@@ -105,7 +106,7 @@ bool Quarantine::init(const char* vault_dir)
     }
 
     /* Load or generate encryption key */
-    if (GetFileAttributesA(key_path_.c_str()) != INVALID_FILE_ATTRIBUTES) {
+    if (akav_GetFileAttributesU8(key_path_.c_str()) != INVALID_FILE_ATTRIBUTES) {
         if (!load_key_dpapi()) {
             q_log("error", "Failed to load DPAPI key — generating new one");
             if (!generate_key() || !save_key_dpapi())
@@ -195,7 +196,7 @@ bool Quarantine::save_key_dpapi()
     }
 
     /* Write protected blob to file */
-    HANDLE hf = CreateFileA(key_path_.c_str(), GENERIC_WRITE, 0, NULL,
+    HANDLE hf = akav_CreateFileU8(key_path_.c_str(), GENERIC_WRITE, 0, NULL,
                             CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (hf == INVALID_HANDLE_VALUE) {
         q_log("error", "Cannot create key file '%s': %lu",
@@ -216,7 +217,7 @@ bool Quarantine::save_key_dpapi()
 bool Quarantine::load_key_dpapi()
 {
     /* Read protected blob from file */
-    HANDLE hf = CreateFileA(key_path_.c_str(), GENERIC_READ, FILE_SHARE_READ,
+    HANDLE hf = akav_CreateFileU8(key_path_.c_str(), GENERIC_READ, FILE_SHARE_READ,
                             NULL, OPEN_EXISTING, 0, NULL);
     if (hf == INVALID_HANDLE_VALUE) {
         q_log("error", "Cannot open key file '%s': %lu",
@@ -353,7 +354,7 @@ bool Quarantine::aes_gcm_decrypt(const uint8_t* ciphertext, size_t cipher_len,
 bool Quarantine::encrypt_file(const char* src_path, const char* dst_path)
 {
     /* Read source file */
-    HANDLE hf = CreateFileA(src_path, GENERIC_READ, FILE_SHARE_READ,
+    HANDLE hf = akav_CreateFileU8(src_path, GENERIC_READ, FILE_SHARE_READ,
                             NULL, OPEN_EXISTING, 0, NULL);
     if (hf == INVALID_HANDLE_VALUE) {
         q_log("error", "Cannot open source file '%s': %lu",
@@ -405,7 +406,7 @@ bool Quarantine::encrypt_file(const char* src_path, const char* dst_path)
     }
 
     /* Write .sqz: [IV 12] [TAG 16] [ciphertext...] */
-    HANDLE out = CreateFileA(dst_path, GENERIC_WRITE, 0, NULL,
+    HANDLE out = akav_CreateFileU8(dst_path, GENERIC_WRITE, 0, NULL,
                              CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (out == INVALID_HANDLE_VALUE) {
         q_log("error", "Cannot create .sqz file '%s': %lu",
@@ -429,7 +430,7 @@ bool Quarantine::encrypt_file(const char* src_path, const char* dst_path)
 bool Quarantine::decrypt_file(const char* src_path, const char* dst_path)
 {
     /* Read .sqz file */
-    HANDLE hf = CreateFileA(src_path, GENERIC_READ, FILE_SHARE_READ,
+    HANDLE hf = akav_CreateFileU8(src_path, GENERIC_READ, FILE_SHARE_READ,
                             NULL, OPEN_EXISTING, 0, NULL);
     if (hf == INVALID_HANDLE_VALUE) {
         q_log("error", "Cannot open .sqz file '%s': %lu",
@@ -476,7 +477,7 @@ bool Quarantine::decrypt_file(const char* src_path, const char* dst_path)
     }
 
     /* Write decrypted file */
-    HANDLE out = CreateFileA(dst_path, GENERIC_WRITE, 0, NULL,
+    HANDLE out = akav_CreateFileU8(dst_path, GENERIC_WRITE, 0, NULL,
                              CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (out == INVALID_HANDLE_VALUE) {
         q_log("error", "Cannot create restored file '%s': %lu",
@@ -717,7 +718,7 @@ std::string Quarantine::quarantine_file(const char* file_path,
     }
 
     /* Read original file to compute SHA-256 */
-    HANDLE hf = CreateFileA(file_path, GENERIC_READ, FILE_SHARE_READ,
+    HANDLE hf = akav_CreateFileU8(file_path, GENERIC_READ, FILE_SHARE_READ,
                             NULL, OPEN_EXISTING, 0, NULL);
     if (hf == INVALID_HANDLE_VALUE) {
         q_log("error", "Cannot open '%s' for quarantine: %lu",
@@ -770,7 +771,7 @@ std::string Quarantine::quarantine_file(const char* file_path,
     }
 
     /* Delete original file */
-    if (!DeleteFileA(file_path)) {
+    if (!akav_DeleteFileU8(file_path)) {
         q_log("warn", "Could not delete original '%s': %lu",
               file_path, GetLastError());
         /* Not fatal — file is quarantined even if original remains */

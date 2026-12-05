@@ -215,8 +215,8 @@ bool akav_ooxml_parse(const uint8_t* data, size_t data_len,
         }
 
         akav_ole2_free(&ole2);
-        free(ctx.vba_project_data);
     }
+    free(ctx.vba_project_data);   /* also frees the < 512-byte case (was leaked) */
 
     return true;
 }

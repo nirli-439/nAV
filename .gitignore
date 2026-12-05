@@ -92,3 +92,10 @@ tests/fuzz/corpus_*/
 # Logs
 *.jsonl
 *.log
+
+# Dashboard local scan history
+gui/data/
+
+# Build outputs / caches
+driver/out/
+__pycache__/

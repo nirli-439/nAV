@@ -1,4 +1,5 @@
 #include "sigdb.h"
+#include "util_u8.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -217,7 +218,7 @@ bool akav_sigdb_open(akav_sigdb_t* db, const char* path,
     memset(db, 0, sizeof(*db));
 
     /* Open file */
-    HANDLE hFile = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ,
+    HANDLE hFile = akav_CreateFileU8(path, GENERIC_READ, FILE_SHARE_READ,
                                NULL, OPEN_EXISTING,
                                FILE_ATTRIBUTE_NORMAL, NULL);
     if (hFile == INVALID_HANDLE_VALUE) {

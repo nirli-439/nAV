@@ -1,0 +1,139 @@
+"""Shared paths and settings for the nAV agent."""
+import json
+import os
+import threading
+from pathlib import Path
+
+AGENT_DIR = Path(__file__).resolve().parent
+ROOT = AGENT_DIR.parent
+# Installed layout (Program Files\nAV\bin) or dev layout (repo\build\Release)
+BIN_DIR = Path(os.environ.get("AKAV_BIN", ROOT / "bin" if (ROOT / "bin" / "akesoav.dll").exists()
+                              else ROOT / "build" / "Release"))
+DLL_PATH = BIN_DIR / "akesoav.dll"
+ENGINE_CONFIG_DIR = ROOT / "config"          # heuristic weight JSONs
+PYAKAV_DIR = ROOT / "bindings" / "python"
+
+DATA_DIR = Path(os.environ.get("AKAV_DATA", Path(os.environ.get("PROGRAMDATA", "C:/ProgramData")) / "nAV"))
+SIG_DIR = DATA_DIR / "signatures"
+FEED_DIR = DATA_DIR / "feeds"
+CUSTOM_DIR = DATA_DIR / "custom"               # user .yar rules + hashes.txt
+QUARANTINE_DIR = DATA_DIR / "Quarantine"
+LOG_DIR = DATA_DIR / "logs"
+DB_PATH = DATA_DIR / "akeso.db"
+CONFIG_PATH = DATA_DIR / "config.json"
+CURRENT_PTR = SIG_DIR / "current.txt"         # name of the active db file (db-<version>.akavdb)
+FALLBACK_DB = ROOT / "testdata" / "test.akavdb"
+
+for _d in (DATA_DIR, SIG_DIR, FEED_DIR, CUSTOM_DIR, LOG_DIR):
+    _d.mkdir(parents=True, exist_ok=True)
+
+HOME = Path.home()
+_env = os.environ.get
+
+DEFAULTS = {
+    "realtime": {
+        "enabled": True,
+        "watch_paths": [str(HOME), "C:\\ProgramData", "C:\\Users\\Public", "C:\\Windows\\Temp"],
+        "watch_removable": True,
+        "process_monitor": True,
+        "max_file_mb": 200,
+        "settle_seconds": 1.0,
+        "exclude_paths": [
+            str(DATA_DIR),
+            str(ROOT / "testdata"),          # engine test samples (EICAR)
+            str(HOME / "AppData" / "Local" / "Microsoft" / "Windows" / "Explorer"),
+            str(HOME / "AppData" / "Local" / "Microsoft" / "Windows" / "WebCache"),
+            str(HOME / "AppData" / "Local" / "Microsoft" / "Edge" / "User Data" / "Default" / "Cache"),
+            str(HOME / "AppData" / "Local" / "Google" / "Chrome" / "User Data" / "Default" / "Cache"),
+            str(HOME / "AppData" / "Local" / "Temp" / "claude"),
+            str(HOME / ".claude" / "projects"),     # Claude Code transcripts (huge, constantly appended)
+            "C:\\ProgramData\\Microsoft\\Windows Defender",
+            "C:\\ProgramData\\Microsoft\\Search",
+            "C:\\ProgramData\\Microsoft\\Diagnosis",
+            "C:\\ProgramData\\Packages",
+        ],
+        "exclude_dir_names": [".git", "node_modules", "__pycache__", ".venv", "venv"],
+    },
+    "actions": {
+        "auto_quarantine": True,          # signature / YARA / hash matches
+        "kill_process": True,             # terminate processes running a detected file
+        "quarantine_heuristic_min_score": 0,   # 0 = never auto-quarantine heuristic-only hits
+        "notify": True,
+    },
+    "scan": {"heuristic_level": 2, "archives": True, "packed": True, "max_file_mb": 200},
+    "schedule": {
+        "quick_scan_time": "12:30",                 # daily, local time ("" = off)
+        "full_scan_day": "sun", "full_scan_time": "02:00",   # weekly ("" = off)
+        "update_every_hours": 6,
+        "quick_scan_paths": [
+            str(HOME / "Downloads"), str(HOME / "Desktop"), str(HOME / "Documents"),
+            _env("TEMP", str(HOME / "AppData" / "Local" / "Temp")), _env("APPDATA", ""),
+            str(HOME / "AppData" / "Roaming" / "Microsoft" / "Windows" / "Start Menu" / "Programs" / "Startup"),
+            "C:\\ProgramData\\Microsoft\\Windows\\Start Menu\\Programs\\StartUp",
+            "C:\\Users\\Public",
+        ],
+    },
+    "signatures": {
+        "yara_forge": True,
+        "virusshare_lists": 25,           # newest N VirusShare MD5 lists (~131k hashes each)
+        "malwarebazaar_auth_key": "",     # free key from https://auth.abuse.ch/
+    },
+    "trusted_signers": ["Microsoft Corporation", "Microsoft Windows", "Python Software Foundation"],
+    "web": {"port": 8765},
+    # add-on protection modules (Real-Time Protection uses realtime.enabled)
+    "modules": {
+        "malware": {"enabled": True},
+        "web": {"enabled": False, "upstream": "quad9", "fallback_dns": True, "block_browser_doh": True,
+                "notify": True, "allow_domains": [], "block_domains": [],
+                "feeds": {"hagezi_tif": True, "phishing_army": True, "urlhaus": True, "threatfox": True,
+                          "ads": False}},
+        "ransomware": {"enabled": False, "folders": [], "canaries": True, "burst_threshold": 10,
+                       "burst_window_s": 20, "action": "suspend", "block_recovery_tampering": True,
+                       "snapshot_every_hours": 24, "snapshots_keep": 7, "snapshot_volumes": ["C:\\"],
+                       "trusted_programs": []},
+        "exploit": {"enabled": False, "rules": {}, "harden_apps": True, "driver_blocklist": True,
+                    "allow_programs": []},
+        "vpn": {"enabled": True, "auto_connect": "", "use_web_dns": True},
+    },
+}
+
+_lock = threading.Lock()
+
+
+def _merge(base, over):
+    out = dict(base)
+    for k, v in (over or {}).items():
+        out[k] = _merge(base[k], v) if isinstance(v, dict) and isinstance(base.get(k), dict) else v
+    return out
+
+
+def load():
+    try:
+        user = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+    except Exception:
+        user = {}
+    return _merge(DEFAULTS, user)
+
+
+def save(cfg):
+    with _lock:
+        tmp = CONFIG_PATH.with_suffix(".tmp")
+        tmp.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+        tmp.replace(CONFIG_PATH)
+
+
+def current_db():
+    """Active signature DB. Versioned files are used because a DB that scan workers
+    have memory-mapped cannot be replaced in place on Windows."""
+    try:
+        p = SIG_DIR / CURRENT_PTR.read_text().strip()
+        if p.exists():
+            return p
+    except OSError:
+        pass
+    legacy = SIG_DIR / "current.akavdb"
+    return legacy if legacy.exists() else None
+
+
+def active_db():
+    return current_db() or FALLBACK_DB

@@ -97,6 +97,7 @@ set(AKAV_ENGINE_SOURCES
     src/scan_cache.cpp
     src/whitelist.cpp
     src/quarantine/quarantine.cpp
+    src/quarantine/quarantine_api.cpp
     src/siem/event_serialize.cpp
     src/siem/jsonl_writer.cpp
     src/siem/siem_shipper.cpp
@@ -125,7 +126,7 @@ target_compile_options(akesoav PRIVATE ${AKAV_WARNING_FLAGS})
 set_target_properties(akesoav PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 # ── akavscan.exe (CLI scanner) ──
-add_executable(akavscan src/cli/akavscan.c)
+add_executable(akavscan src/cli/akavscan.c src/cli/utf8.manifest)
 target_link_libraries(akavscan PRIVATE akesoav_core)
 target_compile_options(akavscan PRIVATE ${AKAV_WARNING_FLAGS})
 

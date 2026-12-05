@@ -1,0 +1,226 @@
+r"""nAV agent - real-time protection, scheduled scans, signature updates,
+quarantine, dashboard and tray icon in one process (scans run in worker processes).
+
+Start:  pythonw agent\main.py           (installed as a logon task by install.ps1)
+Flags:  --no-tray  --no-browser
+"""
+import ctypes
+import logging
+import logging.handlers
+import os
+import sys
+import threading
+import time
+import webbrowser
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import config  # noqa: E402
+
+def _log_handler():
+    for folder in (config.LOG_DIR, os.environ.get("TEMP", ".")):
+        try:
+            return logging.handlers.RotatingFileHandler(os.path.join(folder, "agent.log"), maxBytes=5 << 20,
+                                                        backupCount=3, encoding="utf-8")
+        except OSError:
+            continue
+    return logging.NullHandler()
+
+
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    handlers=[_log_handler()] + ([logging.StreamHandler()] if sys.stdout and sys.stdout.isatty() else []))
+log = logging.getLogger("agent")
+
+import win32event  # noqa: E402
+import winerror  # noqa: E402
+import win32api  # noqa: E402
+
+import actions  # noqa: E402
+import jobs  # noqa: E402
+import pool  # noqa: E402
+import procmon  # noqa: E402
+import realtime  # noqa: E402
+import store  # noqa: E402
+import updater  # noqa: E402
+import web  # noqa: E402
+import modules  # noqa: E402
+from modules.core import MalwareModule, RealTimeModule  # noqa: E402
+from modules.exploit import ExploitProtection  # noqa: E402
+from modules.ransomware import RansomwareProtection  # noqa: E402
+from modules.vpn import VPN  # noqa: E402
+from modules.webprot import WebProtection  # noqa: E402
+
+MODULES = [RealTimeModule, MalwareModule, WebProtection, RansomwareProtection, ExploitProtection, VPN]
+
+
+def is_admin():
+    try:
+        return bool(ctypes.windll.shell32.IsUserAnAdmin())
+    except Exception:
+        return False
+
+
+class Agent:
+    def __init__(self, tray=True):
+        self.started = time.time()
+        cfg = config.load()
+        self.port = cfg["web"]["port"]
+        self.admin = is_admin()
+        self.rt_pool = pool.WorkerPool("rt", 2, self.worker_init)
+        self.scan_pool = pool.WorkerPool("scan", max(2, min(4, (os.cpu_count() or 4) // 2)), self.worker_init)
+        self.rt = realtime.RealTime(self.rt_pool)
+        self.jobs = jobs.Jobs(self.scan_pool, self.rt, self.reload_engine)
+        self.rt.on_new_drive = lambda root: self._safe(
+            lambda: self.jobs.start_scan("usb", [root]) if self.modules.mods["malware"].enabled() else None)
+        self.proc = procmon.ProcMon(self.rt)
+        self.exec_pool = pool.WorkerPool("exec", 2, self.worker_init)
+        self.driver = None
+        if self.admin:
+            import driverclient
+            self.driver = driverclient.DriverClient(self.exec_pool, self.rt)
+        self.tray = None
+        if tray:
+            import tray as traymod
+            self.tray = traymod.Tray(self)
+            actions.notify_cb = self.tray.notify
+        self.modules = modules.Manager(self, MODULES)
+        self.web = web.serve(self, self.port)
+        self.proc.start()
+        self.modules.start_enabled()
+        store.add_event("info", "info", "nAV agent started%s" % ("" if self.admin else " (NOT elevated)"), "", "agent")
+        threading.Thread(target=self._status_loop, daemon=True).start()
+
+    def _safe(self, fn):
+        try:
+            fn()
+        except Exception as e:
+            log.warning("%s", e)
+
+    def worker_init(self):
+        cfg = config.load()
+        return {"db": str(config.active_db()),
+                "signers": cfg.get("trusted_signers", []),
+                "exclude_paths": [],          # real-time exclusions are applied by the agent
+                "allow_sha256": [a["sha256"] for a in store.allowlist()]}
+
+    def reload_engine(self):
+        self.rt_pool.reload()
+        self.scan_pool.reload()
+        self.exec_pool.reload()
+        if self.driver:
+            self.driver.cache.clear()
+        self.rt.recent.clear()
+
+    def apply_config(self):
+        self.rt.reload_config()
+        if self.rt.enabled:
+            self.rt.stop("restarting with new settings")
+            self.rt.start()
+        self.reload_engine()
+
+    def resume(self):
+        self.rt.paused_until = 0
+        if not self.rt.enabled:
+            self.rt.start()
+
+    def state_driver(self):
+        return dict(driver_status(), **(self.driver.status() if self.driver else {}))
+
+    def state_signatures(self):
+        return {"db": str(config.active_db()), "status": updater.read_status() or {},
+                "is_fallback": config.current_db() is None}
+
+    def state(self):
+        up = updater.read_status() or {}
+        today = store.counters(1).get(time.strftime("%Y-%m-%d"), {})
+        return {
+            "version": "0.3.0", "admin": self.admin, "uptime": time.time() - self.started,
+            "realtime": {"enabled": self.rt.enabled, "active": self.rt.active,
+                         "paused_until": self.rt.paused_until, "watching": sorted(p for p, w in self.rt.watchers.items() if w.is_alive()),
+                         "watch_failed": sorted(p for p, w in self.rt.watchers.items() if not w.is_alive()),
+                         "drives": sorted(self.rt.drives), "queue": self.rt.q.qsize(),
+                         "pending": len(self.rt.pending), "stats": self.rt.stats,
+                         "process_monitor": self.proc.is_alive(), "processes_seen": self.proc.seen},
+            "signatures": {"db": str(config.active_db()), "status": up,
+                           "is_fallback": config.current_db() is None},
+            "update": {k: v for k, v in self.jobs.update_state.items() if k != "last"},
+            "scan": self.jobs.progress(),
+            "today": today,
+            "quarantine_count": len(actions.quarantine_list()),
+            "allowlist_count": len(store.allowlist()),
+            "driver": self.state_driver(),
+            "modules": self.modules.summary(),
+        }
+
+    def _status_loop(self):
+        while True:
+            time.sleep(5)
+            if self.tray:
+                try:
+                    today = store.counters(1).get(time.strftime("%Y-%m-%d"), {})
+                    self.tray.refresh(self.rt.active, today.get("threats", 0))
+                except Exception:
+                    pass
+
+    def shutdown(self):
+        log.info("shutting down")
+        store.add_event("info", "warning", "nAV agent stopped by user", "", "agent")
+        self.rt.stop("stopped (agent exit)")
+        try:
+            self.modules.stop_all()
+        except Exception:
+            log.exception("module shutdown")
+        self.rt_pool.shutdown()
+        self.scan_pool.shutdown()
+        self.exec_pool.shutdown()
+        if self.tray:
+            self.tray.stop()
+        os._exit(0)
+
+
+def driver_status():
+    """Kernel minifilter (optional) - reported by fltmc when installed."""
+    try:
+        import subprocess
+        out = subprocess.run(["fltmc", "filters"], capture_output=True, text=True, timeout=5,
+                             creationflags=0x08000000).stdout
+        return {"loaded": "nAVFlt" in out}
+    except Exception:
+        return {"loaded": False}
+
+
+def main():
+    name = "Global\\nAVAgent"
+    if os.environ.get("AKAV_DATA"):          # dev / test instance next to the installed one
+        import hashlib
+        name = "Local\\nAVAgent-" + hashlib.sha1(str(config.DATA_DIR).lower().encode()).hexdigest()[:10]
+    mutex = win32event.CreateMutex(None, False, name)
+    if win32api.GetLastError() == winerror.ERROR_ALREADY_EXISTS:
+        if "--no-browser" not in sys.argv:
+            webbrowser.open("http://127.0.0.1:%d" % config.load()["web"]["port"])
+        return
+    agent = Agent(tray="--no-tray" not in sys.argv)
+    log.info("agent up (admin=%s) dashboard http://127.0.0.1:%d", agent.admin, agent.port)
+    if "--open" in sys.argv:
+        webbrowser.open("http://127.0.0.1:%d" % agent.port)
+    if agent.tray:
+        agent.tray.run()           # blocks on main thread
+    else:
+        while True:
+            time.sleep(3600)
+    _ = mutex
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        import traceback
+        tb = traceback.format_exc()
+        log.critical("agent crashed:\n%s", tb)
+        try:
+            with open(os.path.join(os.environ.get("TEMP", "."), "nav-crash.log"), "a", encoding="utf-8") as f:
+                f.write(time.ctime() + "\n" + tb + "\n")
+        except OSError:
+            pass
+        raise

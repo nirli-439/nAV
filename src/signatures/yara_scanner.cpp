@@ -243,3 +243,43 @@ bool akav_yara_scan_buffer(const akav_yara_scanner_t* scanner,
 
     return match->matched;
 }
+
+/* ── Validation helper exported from the DLL (used by the signature updater) ── */
+
+typedef struct {
+    int   line;
+    char* buf;
+    size_t buf_size;
+} validate_ctx_t;
+
+static void validate_callback(int error_level, const char* file_name, int line_number,
+                              const YR_RULE* rule, const char* message, void* user_data)
+{
+    (void)file_name; (void)rule;
+    validate_ctx_t* ctx = (validate_ctx_t*)user_data;
+    if (error_level != YARA_ERROR_LEVEL_ERROR || ctx->line > 0) return;
+    ctx->line = line_number;
+    if (ctx->buf && ctx->buf_size)
+        snprintf(ctx->buf, ctx->buf_size, "line %d: %s", line_number, message);
+}
+
+/* Compiles NUL-terminated YARA source with the engine's own libyara (same modules
+ * as scanning). Returns 0 on success, else the number of errors; *error_line and
+ * err receive the first error. */
+extern "C" __declspec(dllexport) int akav_yara_validate(const char* source, char* err,
+                                                        size_t err_len, int* error_line)
+{
+    if (err && err_len) err[0] = '\0';
+    if (error_line) *error_line = 0;
+    if (!source) return -1;
+    if (yr_initialize() != ERROR_SUCCESS) return -1;
+    YR_COMPILER* compiler = NULL;
+    if (yr_compiler_create(&compiler) != ERROR_SUCCESS) { yr_finalize(); return -1; }
+    validate_ctx_t ctx = { 0, err, err_len };
+    yr_compiler_set_callback(compiler, validate_callback, &ctx);
+    int errors = yr_compiler_add_string(compiler, source, NULL);
+    yr_compiler_destroy(compiler);
+    yr_finalize();
+    if (error_line) *error_line = ctx.line;
+    return errors;
+}

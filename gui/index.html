@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>nAV</title>
+<style>
+:root{color-scheme:dark;
+  --page:#0b0b0b;--surface-1:#191919;--surface-2:#222;--border:rgba(255,255,255,.10);
+  --text-primary:#efefef;--text-secondary:#9c9c9c;--grid:#303030;--axis:#474747;
+  --series-1:#338ced;--series-2:#e76624;
+  --good:#0aac23;--warning:#fbb315;--serious:#f18a59;--critical:#dc3c3d;--good-text:#53c556;--crit-text:#eb6263;
+  --font:system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--text-primary);font:14px/1.45 var(--font)}
+header{display:flex;align-items:center;gap:14px;padding:12px 28px;border-bottom:1px solid var(--border);background:var(--surface-1);position:sticky;top:0;z-index:5}
+header h1{font-size:18px;margin:0;font-weight:650}
+header .sub{color:var(--text-secondary);font-size:12.5px}
+nav{display:flex;gap:2px;margin-left:24px}
+nav button{background:none;border:0;color:var(--text-secondary);font:inherit;padding:8px 14px;border-radius:8px;cursor:pointer}
+nav button.on{background:var(--surface-2);color:var(--text-primary)}
+nav .badge{display:inline-block;min-width:18px;padding:0 5px;margin-left:6px;border-radius:9px;background:var(--critical);color:#fff;font-size:11px;line-height:18px;text-align:center}
+.spacer{flex:1}
+main{max-width:1320px;margin:0 auto;padding:22px 28px 60px;display:grid;gap:18px}
+.card{background:var(--surface-1);border:1px solid var(--border);border-radius:12px;padding:18px 20px;min-width:0}
+.card h2{font-size:14px;margin:0 0 12px;font-weight:600}
+.muted{color:var(--text-secondary)} .small{font-size:12.5px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.tile .label{color:var(--text-secondary);font-size:12px;text-transform:uppercase;letter-spacing:.6px}
+.tile .value{font-size:26px;font-weight:650;margin:6px 0 2px}
+.tile .foot{color:var(--text-secondary);font-size:12.5px}
+.status{display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.status svg{width:16px;height:16px;flex:none}
+.s-good{color:var(--good-text)}.s-critical{color:var(--crit-text)}.s-warning{color:var(--warning)}.s-serious{color:var(--serious)}.s-info{color:var(--series-1)}
+.hero{display:flex;align-items:center;gap:22px}
+.hero svg.big{width:64px;height:64px;flex:none}
+.hero h2{font-size:22px;margin:0 0 4px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.grid3{display:grid;grid-template-columns:2fr 1fr;gap:18px;align-items:start}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{background:var(--surface-2);border:1px solid var(--border);color:var(--text-primary);border-radius:999px;padding:5px 12px;cursor:pointer;font:inherit;font-size:13px}
+.chip:hover{border-color:var(--series-1)}
+input[type=text],input[type=number],input[type=time],select,textarea{background:var(--page);border:1px solid var(--border);color:var(--text-primary);border-radius:8px;padding:8px 10px;font:inherit}
+textarea{width:100%;font-family:ui-monospace,Consolas,monospace;font-size:12px}
+input.grow{flex:1;min-width:260px}
+label.opt{display:inline-flex;gap:6px;align-items:center;color:var(--text-secondary);font-size:13px;cursor:pointer}
+button.primary{background:var(--series-1);color:#fff;border:0;border-radius:8px;padding:9px 18px;font:inherit;font-weight:600;cursor:pointer}
+button.primary:disabled{opacity:.45;cursor:not-allowed}
+button.ghost{background:var(--surface-2);color:var(--text-primary);border:1px solid var(--border);border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
+button.danger{background:transparent;color:var(--crit-text);border:1px solid rgba(220,60,61,.6);border-radius:8px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
+button.link{background:none;border:0;color:var(--series-1);cursor:pointer;font:inherit;padding:0 4px}
+.progress{height:8px;background:var(--surface-2);border-radius:4px;overflow:hidden;margin:12px 0 8px}
+.progress>div{height:100%;background:var(--series-1);border-radius:4px;transition:width .4s}
+.progress.indet>div{width:30%!important;animation:ind 1.3s infinite ease-in-out}
+@keyframes ind{0%{margin-left:-30%}100%{margin-left:100%}}
+.kv{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-top:10px}
+.kv div{background:var(--surface-2);border-radius:8px;padding:8px 10px}
+.kv .k{color:var(--text-secondary);font-size:11.5px}.kv .v{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px;word-break:break-all}
+.ellipsis{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--text-secondary);font-weight:500;font-size:12px;padding:6px 8px;border-bottom:1px solid var(--axis)}
+td{padding:7px 8px;border-bottom:1px solid var(--grid);vertical-align:top}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.clickable{cursor:pointer} tr.clickable:hover td{background:var(--surface-2)} tr.sel td{background:rgba(51,140,237,.12)}
+.chart{position:relative}.chart svg{display:block;width:100%;overflow:visible}
+.chart text{fill:var(--text-secondary);font-size:11px;font-family:var(--font)}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--text-secondary);margin-bottom:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.tip{position:absolute;pointer-events:none;background:#0b0b0b;border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-size:12px;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.5);display:none;z-index:3}
+.empty{color:var(--text-secondary);padding:22px 0;text-align:center}
+.banner{display:flex;gap:12px;align-items:flex-start;border-radius:12px;padding:12px 16px;border:1px solid}
+.banner.warn{border-color:rgba(251,179,21,.45);background:rgba(251,179,21,.08)}
+.banner.crit{border-color:rgba(220,60,61,.45);background:rgba(220,60,61,.10)}
+.banner svg{width:18px;height:18px;flex:none;margin-top:2px}
+.feed .item{display:grid;grid-template-columns:20px 1fr auto;gap:8px;padding:8px 0;border-bottom:1px solid var(--grid)}
+.feed .item svg{width:16px;height:16px;margin-top:2px}
+.feed .t{font-weight:600;overflow-wrap:anywhere}.feed .p{color:var(--text-secondary);font-size:12px}
+.setgrid{display:grid;grid-template-columns:220px 1fr;gap:10px 18px;align-items:center}
+.setgrid .h{grid-column:1/-1;font-weight:600;margin-top:12px;padding-top:12px;border-top:1px solid var(--grid)}
+.hidden{display:none!important}
+.toast{position:fixed;bottom:20px;right:20px;background:var(--surface-2);border:1px solid var(--border);padding:10px 14px;border-radius:8px;display:none;z-index:20;max-width:420px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+@media(max-width:1000px){.tiles{grid-template-columns:1fr 1fr}.grid2,.grid3{grid-template-columns:1fr}.kv{grid-template-columns:1fr 1fr}}
+
+.switch{position:relative;display:inline-block;width:46px;height:26px;flex:none}
+.switch input{opacity:0;width:0;height:0}
+.switch span{position:absolute;inset:0;background:var(--surface-2);border:1px solid var(--border);border-radius:999px;cursor:pointer;transition:.2s}
+.switch span:before{content:"";position:absolute;width:20px;height:20px;left:2px;top:2px;background:var(--text-secondary);border-radius:50%;transition:.2s}
+.switch input:checked+span{background:var(--series-1);border-color:var(--series-1)}
+.switch input:checked+span:before{transform:translateX(20px);background:#fff}
+.switch input:disabled+span{opacity:.5;cursor:wait}
+.modgrid{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+.mod.wide{grid-column:1/-1}
+.modhead{display:flex;gap:14px;align-items:flex-start}
+.modhead .ic{width:38px;height:38px;border-radius:10px;background:var(--surface-2);display:grid;place-items:center;flex:none;font-size:19px}
+.modhead h2{margin:0 0 4px;font-size:16px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;border-radius:999px;padding:3px 10px;background:var(--surface-2);border:1px solid var(--border)}
+.pill.on{color:var(--good-text);border-color:rgba(12,163,12,.45)}
+.pill.err{color:var(--crit-text);border-color:rgba(220,60,61,.5)}
+.pill.busy{color:var(--warning);border-color:rgba(251,179,21,.45)}
+.modsec{margin-top:14px;padding-top:12px;border-top:1px solid var(--grid)}
+.modsec h3{font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:var(--text-secondary);margin:0 0 8px;font-weight:600}
+.kv4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.kv4 div{background:var(--surface-2);border-radius:8px;padding:8px 10px}
+.kv4 .k{color:var(--text-secondary);font-size:11.5px}.kv4 .v{font-size:16px;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.sw{display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:13px}
+details.more summary{cursor:pointer;color:var(--series-1);font-size:13px;margin-top:12px}
+@media(max-width:1000px){.modgrid{grid-template-columns:1fr}.kv4{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+ <symbol id="i-ok" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="currentColor" opacity=".18"/><path d="M4.8 8.2l2.1 2.1 4.3-4.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+ <symbol id="i-bad" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="currentColor" opacity=".18"/><path d="M5.5 5.5l5 5M10.5 5.5l-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+ <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 1.8l6.6 11.6H1.4z" fill="currentColor" opacity=".18" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M8 6v3.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="8" cy="11.4" r=".95" fill="currentColor"/></symbol>
+ <symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="currentColor" opacity=".18"/><path d="M8 7v4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="8" cy="4.8" r=".95" fill="currentColor"/></symbol>
+ <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.4 9.3-8 11-4.6-1.7-8-6-8-11V5z" fill="currentColor" opacity=".15" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8.5 12l2.5 2.5 4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+ <symbol id="i-shield-x" viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.4 9.3-8 11-4.6-1.7-8-6-8-11V5z" fill="currentColor" opacity=".15" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 9l6 6M15 9l-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+</svg>
+
+<header>
+  <svg width="26" height="26" style="color:var(--series-1)"><use href="#i-shield"/></svg>
+  <div><h1>nAV</h1><div class="sub" id="hdrSub">connecting…</div></div>
+  <nav id="nav">
+    <button data-tab="overview" class="on">Overview</button>
+    <button data-tab="protection">Protection</button>
+    <button data-tab="scan">Scan</button>
+    <button data-tab="quarantine">Quarantine<span class="badge hidden" id="qBadge"></span></button>
+    <button data-tab="events">Events</button>
+    <button data-tab="settings">Settings</button>
+  </nav>
+  <div class="spacer"></div>
+  <span id="hdrStatus"></span>
+</header>
+
+<main>
+<div id="banners"></div>
+
+<!-- ============ OVERVIEW ============ -->
+<section data-page="overview" class="grid" style="display:grid;gap:18px">
+  <div class="card hero" id="hero"></div>
+  <div class="tiles">
+    <div class="card tile"><div class="label">Real-time protection</div><div class="value" id="tRt">—</div><div class="foot" id="tRtFoot"></div></div>
+    <div class="card tile"><div class="label">Signatures</div><div class="value" id="tSig">—</div><div class="foot" id="tSigFoot"></div></div>
+    <div class="card tile"><div class="label">Threats blocked today</div><div class="value" id="tThr">—</div><div class="foot" id="tThrFoot"></div></div>
+    <div class="card tile"><div class="label">Files checked today</div><div class="value" id="tFiles">—</div><div class="foot" id="tFilesFoot"></div></div>
+  </div>
+  <div class="grid3">
+    <div class="card">
+      <h2>Threats &amp; alerts per day <span class="muted" style="font-weight:400">· last 14 days</span></h2>
+      <div class="legend"><span><i style="background:var(--critical)"></i>Threats (signature / YARA)</span><span><i style="background:var(--serious)"></i>Heuristic alerts</span></div>
+      <div class="chart" id="cDaily"></div>
+    </div>
+    <div class="card">
+      <h2>Recent activity</h2>
+      <div class="feed" id="feed"></div>
+    </div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h2>Files checked in real time per day <span class="muted" style="font-weight:400">· last 14 days</span></h2><div class="chart" id="cRt"></div></div>
+    <div class="card"><h2>Protection components</h2><div id="components"></div></div>
+  </div>
+</section>
+
+
+<!-- ============ PROTECTION MODULES ============ -->
+<section data-page="protection" class="hidden" style="display:grid;gap:18px">
+  <div class="card"><div class="row" style="justify-content:space-between"><div><h2 style="margin:0 0 4px">Protection modules</h2>
+  <div class="muted small">Turn on the protection you want. Modules that need extra software (like WireGuard for the VPN) download and verify it automatically when you switch them on.</div></div>
+  <div id="modSummary" class="muted small"></div></div></div>
+  <div class="modgrid" id="modGrid"></div>
+</section>
+
+<!-- ============ SCAN ============ -->
+<section data-page="scan" class="hidden" style="display:grid;gap:18px">
+  <div class="card">
+    <h2>Run a scan</h2>
+    <div class="row" style="margin-bottom:14px">
+      <button class="primary" data-kind="quick">Quick scan</button>
+      <button class="ghost" data-kind="full">Full scan (all drives)</button>
+      <span class="muted small">Quick = Downloads, Desktop, Documents, Temp, AppData, Startup folders</span>
+    </div>
+    <div class="row">
+      <input type="text" class="grow" id="scanPath" placeholder="Custom path, e.g. D:\Installers" spellcheck="false">
+      <button class="ghost" id="btnCustom">Scan path</button>
+      <button class="danger hidden" id="btnStop">Stop scan</button>
+    </div>
+    <div id="live" class="hidden">
+      <div class="progress" id="bar"><div style="width:0"></div></div>
+      <div class="row muted small" style="justify-content:space-between"><span id="liveText"></span><span id="liveEta"></span></div>
+      <div class="kv">
+        <div><div class="k">Files scanned</div><div class="v" id="lScanned">0</div></div>
+        <div><div class="k">Threats</div><div class="v" id="lThreats">0</div></div>
+        <div><div class="k">Alerts</div><div class="v" id="lAlerts">0</div></div>
+        <div><div class="k">Errors</div><div class="v" id="lErrors">0</div></div>
+        <div><div class="k">Speed</div><div class="v" id="lSpeed">—</div></div>
+      </div>
+      <div class="mono muted ellipsis" style="margin-top:10px" id="lCurrent"></div>
+    </div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h2>Threats per scan <span class="muted" style="font-weight:400">· last 20 scans</span></h2><div class="chart" id="cScanThr"></div></div>
+    <div class="card"><h2>Files scanned per scan <span class="muted" style="font-weight:400">· last 20 scans</span></h2><div class="chart" id="cScanFiles"></div></div>
+  </div>
+  <div class="card"><h2>Scan history</h2><div id="history"></div></div>
+  <div class="card hidden" id="detail">
+    <div class="row" style="justify-content:space-between"><h2 id="dTitle" style="margin:0"></h2><button class="link" id="dDelete">Delete from history</button></div>
+    <div class="muted small" id="dMeta" style="margin:4px 0 12px"></div>
+    <div class="grid3">
+      <div id="dFindings"></div>
+      <div><h2>File types</h2><div class="chart" id="cTypes"></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ QUARANTINE ============ -->
+<section data-page="quarantine" class="hidden" style="display:grid;gap:18px">
+  <div class="card">
+    <h2>Quarantine vault <span class="muted small" style="font-weight:400">· files are AES-256-GCM encrypted and can't run</span></h2>
+    <div id="qList"></div>
+  </div>
+  <div class="card">
+    <h2>Allowed files <span class="muted small" style="font-weight:400">· never detected again (by SHA-256)</span></h2>
+    <div id="allowList"></div>
+  </div>
+</section>
+
+<!-- ============ EVENTS ============ -->
+<section data-page="events" class="hidden" style="display:grid;gap:18px">
+  <div class="card">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <h2 style="margin:0">Event log</h2>
+      <div class="chips" id="evFilter">
+        <button class="chip" data-k="">All</button><button class="chip" data-k="threat,process">Threats</button>
+        <button class="chip" data-k="alert">Alerts</button><button class="chip" data-k="scan">Scans</button>
+        <button class="chip" data-k="update">Updates</button><button class="chip" data-k="error">Errors</button><button class="chip" data-k="web">Web</button><button class="chip" data-k="ransomware">Ransomware</button><button class="chip" data-k="exploit">Exploit</button><button class="chip" data-k="vpn,module">VPN &amp; modules</button>
+      </div>
+    </div>
+    <div id="evTable"></div>
+  </div>
+</section>
+
+<!-- ============ SETTINGS ============ -->
+<section data-page="settings" class="hidden" style="display:grid;gap:18px">
+  <div class="card">
+    <h2>Signatures</h2>
+    <div id="sigInfo" class="small"></div>
+    <div class="row" style="margin-top:12px"><button class="primary" id="btnUpdate">Update now</button><span class="muted small" id="updLog"></span></div>
+  </div>
+  <div class="card">
+    <h2>Settings</h2>
+    <div class="setgrid" id="settings"></div>
+    <div class="row" style="margin-top:16px"><button class="primary" id="btnSave">Save settings</button><span class="muted small">Real-time protection restarts with the new settings.</span></div>
+  </div>
+</section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=n=>(n??0).toLocaleString();
+const bytes=b=>{if(!b)return'0 B';const u=['B','KB','MB','GB','TB'];let i=0;while(b>=1024&&i<4){b/=1024;i++}return b.toFixed(i?1:0)+' '+u[i]};
+const dur=s=>s==null?'—':s<60?s.toFixed(1)+' s':s<3600?Math.floor(s/60)+'m '+Math.round(s%60)+'s':Math.floor(s/3600)+'h '+Math.round(s%3600/60)+'m';
+const ago=t=>{const s=Date.now()/1000-t;return s<60?'just now':s<3600?Math.round(s/60)+' min ago':s<86400?Math.round(s/3600)+' h ago':Math.round(s/86400)+' d ago'};
+const when=t=>new Date(t*1000).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+const icon=(id,cls,text)=>'<span class="status '+cls+'"><svg><use href="#'+id+'"/></svg>'+esc(text)+'</span>';
+const api=(p,b)=>fetch(p,b?{method:'POST',headers:{'Content-Type':'application/json','X-Akeso':'1'},body:JSON.stringify(b)}:{}).then(r=>r.json());
+function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',4000)}
+let S=null, TAB='overview', EVK='', selScan=null;
+
+/* ---------- tabs ---------- */
+$('#nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;TAB=b.dataset.tab;$$('#nav button').forEach(x=>x.classList.toggle('on',x===b));
+  $$('[data-page]').forEach(p=>p.classList.toggle('hidden',p.dataset.page!==TAB));refreshTab()};
+function refreshTab(){({overview:loadOverview,protection:loadModules,scan:loadScans,quarantine:loadQuarantine,events:loadEvents,settings:loadSettings})[TAB]()}
+
+/* ---------- state (every 2s) ---------- */
+async function loadState(){
+  try{S=await api('/api/state')}catch(e){$('#hdrSub').textContent='Agent not reachable';$('#hdrStatus').innerHTML=icon('i-bad','s-critical','Agent offline');return}
+  const rt=S.realtime, sig=S.signatures.status||{}, today=S.today||{};
+  const protectedNow=rt.enabled&&rt.active;
+  $('#hdrSub').textContent='Agent v'+S.version+' · up '+dur(S.uptime)+(S.admin?'':' · not elevated');
+  $('#hdrStatus').innerHTML=protectedNow?icon('i-ok','s-good','Protected'):rt.enabled?icon('i-warn','s-warning','Paused'):icon('i-bad','s-critical','Real-time protection off');
+  const qb=$('#qBadge'); qb.textContent=S.quarantine_count; qb.classList.toggle('hidden',!S.quarantine_count);
+  let b='';
+  if(!S.admin) b+='<div class="banner warn"><svg class="s-warning"><use href="#i-warn"/></svg><div><b>Agent is not running elevated.</b> System folders (C:\\Windows\\Temp) can\'t be watched and the process monitor falls back to 1-second polling. Run <span class="mono">install.ps1</span> to install it as an elevated startup task.</div></div>';
+  if(S.signatures.is_fallback) b+='<div class="banner crit"><svg class="s-critical"><use href="#i-bad"/></svg><div><b>No real signature database yet.</b> Go to Settings → Update now.</div></div>';
+  if(sig.finished && Date.now()/1000-sig.finished>3*86400) b+='<div class="banner warn"><svg class="s-warning"><use href="#i-warn"/></svg><div><b>Signatures are '+Math.round((Date.now()/1000-sig.finished)/86400)+' days old.</b> Updates may be failing — check the Events tab.</div></div>';
+  $('#banners').innerHTML=b;
+  if(TAB==='overview') renderOverviewState();
+  if(TAB==='scan') renderScanProgress();
+}
+
+/* ---------- overview ---------- */
+function renderOverviewState(){
+  const rt=S.realtime, sig=S.signatures.status||{}, src=sig.sources||{}, today=S.today||{};
+  const ok=rt.enabled&&rt.active, thrToday=today.threats||0;
+  $('#hero').innerHTML='<svg class="big '+(ok?(thrToday?'s-warning':'s-good'):'s-critical')+'"><use href="#'+(ok?'i-shield':'i-shield-x')+'"/></svg><div style="flex:1"><h2>'+
+    (ok?(thrToday?'Protected — '+thrToday+' threat'+(thrToday>1?'s':'')+' blocked today':'You\'re protected'):rt.enabled?'Protection paused':'Real-time protection is off')+'</h2><div class="muted">'+
+    (ok?'Watching '+rt.watching.length+' locations'+(rt.drives.length?' + '+rt.drives.length+' USB drive(s)':'')+' · process monitor '+(rt.process_monitor?'on':'off')+' · last check: <span class="mono ellipsis" style="display:inline-block;max-width:520px;vertical-align:bottom" title="'+esc(rt.stats.last_file||'')+'">'+esc(rt.stats.last_file||'—')+'</span>':
+     rt.enabled?'Resumes '+ago(rt.paused_until).replace(' ago','')+' from now':'Files are only checked when you run a scan.')+
+    '</div></div><div class="row">'+(ok?'<button class="ghost" onclick="rtCmd({pause:15})">Pause 15 min</button>':'<button class="primary" onclick="rtCmd({enabled:true})">Turn on</button>')+
+    '<button class="primary" onclick="startScan(\'quick\')">Quick scan</button></div>';
+  $('#tRt').innerHTML=ok?icon('i-ok','s-good','On'):rt.enabled?icon('i-warn','s-warning','Paused'):icon('i-bad','s-critical','Off');
+  $('#tRtFoot').textContent=fmt(rt.stats.scanned)+' files checked since start · queue '+rt.queue;
+  $('#tSig').textContent=sig.stats?fmt(sig.stats.total):'—';
+  $('#tSigFoot').textContent=sig.finished?('Updated '+ago(sig.finished)+' · '+fmt(src.yara_rules)+' YARA rules'):'Never updated';
+  $('#tThr').textContent=fmt(thrToday);
+  $('#tThrFoot').textContent=fmt(today.alerts||0)+' heuristic alerts · '+S.quarantine_count+' in quarantine';
+  $('#tFiles').textContent=fmt(today.rt_scanned||0);
+  $('#tFilesFoot').textContent=S.realtime.processes_seen+' process starts checked';
+  const comp=[
+    ['File system watcher', rt.enabled&&rt.watching.length, rt.watching.length+' folders'+(rt.watch_failed&&rt.watch_failed.length?' · failed: '+rt.watch_failed.join(', '):'')],
+    ['Process monitor', rt.process_monitor, S.admin?'ETW process-start trace':'WMI polling (not elevated)'],
+    ['USB / removable drives', true, rt.drives.length?rt.drives.join(' '):'none connected'],
+    ['Signature database', !S.signatures.is_fallback, sig.version?'v'+sig.version:'test DB only'],
+    ['Scheduled scans & updates', true, 'quick daily · full weekly · updates every few hours'],
+    ['Kernel minifilter (pre-execution blocking)', S.driver&&S.driver.connected, S.driver&&S.driver.loaded?(S.driver.connected?'connected · '+fmt(S.driver.requests)+' image loads checked · '+fmt(S.driver.blocked)+' blocked':'loaded, agent not connected'):'not installed (see driver\\README.md)'],
+  ];
+  const MN={realtime:'Real-Time Protection',malware:'Malware Protection',web:'Web Protection',ransomware:'Ransomware Protection',exploit:'Exploit Protection',vpn:'VPN'};Object.entries(S.modules||{}).forEach(([k,v])=>{if(k!=='realtime')comp.push([MN[k]+' module',v.running&&!v.error,v.error?('error: '+v.error):v.running?'on':v.enabled?'starting':'off - turn on in Protection tab'])});
+  $('#components').innerHTML='<table>'+comp.map(c=>'<tr><td>'+(c[1]?icon('i-ok','s-good',''):icon('i-warn','s-warning',''))+' '+esc(c[0])+'</td><td class="muted small">'+esc(c[2])+'</td></tr>').join('')+'</table>';
+}
+async function loadOverview(){
+  if(S) renderOverviewState();
+  const [ev,ctr]=await Promise.all([api('/api/events?limit=12'),api('/api/counters?days=14')]);
+  $('#feed').innerHTML=ev.length?ev.map(feedItem).join(''):'<div class="empty">No events yet.</div>';
+  const days=[];for(let i=13;i>=0;i--){const d=new Date(Date.now()-i*864e5);days.push(d.toISOString().slice(0,10))}
+  const lbl=d=>new Date(d+'T12:00').toLocaleDateString([], {month:'numeric',day:'numeric'});
+  stackBars('#cDaily',days.map(d=>({tick:lbl(d),title:new Date(d+'T12:00').toDateString(),values:[(ctr[d]||{}).threats||0,(ctr[d]||{}).alerts||0]})),['var(--critical)','var(--serious)'],['threats','alerts']);
+  stackBars('#cRt',days.map(d=>({tick:lbl(d),title:new Date(d+'T12:00').toDateString(),values:[(ctr[d]||{}).rt_scanned||0]})),['var(--series-1)'],['files']);
+}
+const sevIcon=e=>e.severity==='critical'?'<svg class="s-critical"><use href="#i-bad"/></svg>':e.severity==='warning'?'<svg class="s-serious"><use href="#i-warn"/></svg>':'<svg class="s-info"><use href="#i-info"/></svg>';
+const feedItem=e=>'<div class="item">'+sevIcon(e)+'<div style="min-width:0"><div class="t">'+esc(e.title)+'</div>'+(e.path?'<div class="p mono ellipsis" title="'+esc(e.path)+'">'+esc(e.path)+'</div>':'')+
+  (e.detail&&e.detail.action?'<div class="p">'+esc(e.detail.action)+(e.detail.killed&&e.detail.killed.length?' · killed PID '+e.detail.killed.join(','):'')+'</div>':'')+'</div><div class="muted small" style="white-space:nowrap">'+ago(e.ts)+'</div></div>';
+async function rtCmd(b){await api('/api/realtime',b);loadState()}
+
+/* ---------- scan ---------- */
+$$('[data-kind]').forEach(b=>b.onclick=()=>startScan(b.dataset.kind));
+$('#btnCustom').onclick=()=>startScan('manual',$('#scanPath').value);
+$('#btnStop').onclick=()=>api('/api/scan/stop',{});
+async function startScan(kind,path){const r=await api('/api/scan',{kind,path});if(r.error)return toast(r.error);toast((kind==='manual'?'Scan':kind[0].toUpperCase()+kind.slice(1)+' scan')+' started');
+  if(TAB!=='scan')$('#nav [data-tab=scan]').click();loadState()}
+function renderScanProgress(){
+  const c=S.scan, run=c&&c.state==='running';
+  $('#live').classList.toggle('hidden',!run);$('#btnStop').classList.toggle('hidden',!run);$$('[data-kind],#btnCustom').forEach(b=>b.disabled=run);
+  if(!c) return;
+  if(!run){ if(renderScanProgress.last==='running'){loadScans();} renderScanProgress.last=c.state; return; }
+  renderScanProgress.last='running';
+  const el=Date.now()/1000-c.started, total=c.total, pct=total?Math.min(100,c.scanned/total*100):null, speed=c.scanned/Math.max(el,.1);
+  $('#bar').classList.toggle('indet',pct==null);$('#bar').firstElementChild.style.width=(pct??0)+'%';
+  $('#liveText').textContent=(c.kind[0].toUpperCase()+c.kind.slice(1))+' scan · '+(total?fmt(c.scanned)+' of '+fmt(total)+' files ('+pct.toFixed(0)+'%)':fmt(c.scanned)+' scanned · counting… '+fmt(c.estimate));
+  $('#liveEta').textContent='Elapsed '+dur(el)+(total&&speed>0?' · ~'+dur(Math.max(0,(total-c.scanned)/speed))+' left':'');
+  $('#lScanned').textContent=fmt(c.scanned);$('#lThreats').textContent=fmt(c.threats);$('#lAlerts').textContent=fmt(c.alerts);$('#lErrors').textContent=fmt(c.errors);
+  $('#lSpeed').textContent=speed.toFixed(0)+'/s';$('#lCurrent').textContent=c.current||'';
+}
+let SCANS=[];
+async function loadScans(){
+  SCANS=await api('/api/scans'); if(S) renderScanProgress();
+  const last=SCANS.slice(0,20).reverse(), multi=last.length&&new Date(last[0].started*1000).toDateString()!==new Date(last[last.length-1].started*1000).toDateString();
+  const tick=t=>new Date(t*1000).toLocaleString([],multi?{month:'numeric',day:'numeric'}:{hour:'2-digit',minute:'2-digit'});
+  const base=h=>({id:h.id,tick:tick(h.started),title:when(h.started)+' · '+h.kind+' · '+h.path});
+  stackBars('#cScanThr',last.map(h=>({...base(h),values:[h.threats,h.alerts]})),['var(--critical)','var(--serious)'],['threats','alerts'],id=>showScan(id));
+  stackBars('#cScanFiles',last.map(h=>({...base(h),values:[h.scanned]})),['var(--series-1)'],['files'],id=>showScan(id));
+  $('#history').innerHTML=!SCANS.length?'<div class="empty">No scans yet.</div>':'<table><tr><th>When</th><th>Type</th><th>Path</th><th>Result</th><th class="num">Files</th><th class="num">Threats</th><th class="num">Alerts</th><th class="num">Data</th><th class="num">Duration</th></tr>'+
+    SCANS.map(h=>'<tr class="clickable'+(h.id===selScan?' sel':'')+'" data-id="'+h.id+'"><td>'+when(h.started)+'</td><td>'+esc(h.kind)+'</td><td class="mono ellipsis" style="max-width:340px">'+esc(h.path)+'</td><td>'+scanState(h)+'</td><td class="num">'+fmt(h.scanned)+'</td><td class="num">'+fmt(h.threats)+'</td><td class="num">'+fmt(h.alerts)+'</td><td class="num">'+bytes(h.bytes)+'</td><td class="num">'+dur(h.finished&&h.finished-h.started)+'</td></tr>').join('')+'</table>';
+  if(!selScan&&SCANS[0]) showScan(SCANS[0].id);
+}
+const scanState=h=>h.state==='running'?icon('i-info','s-info','Running'):h.state==='error'?icon('i-warn','s-warning','Error'):h.state==='cancelled'?icon('i-warn','s-warning','Stopped'):h.threats?icon('i-bad','s-critical','Threats'):h.alerts?icon('i-warn','s-serious','Alerts'):icon('i-ok','s-good','Clean');
+$('#history').onclick=e=>{const r=e.target.closest('tr[data-id]');if(r)showScan(r.dataset.id)};
+async function showScan(id){
+  selScan=id;const D=await api('/api/scan/'+id);if(D.error)return;
+  $$('#history tr[data-id]').forEach(r=>r.classList.toggle('sel',r.dataset.id===id));
+  $('#detail').classList.remove('hidden');$('#dTitle').textContent=D.kind[0].toUpperCase()+D.kind.slice(1)+' scan · '+when(D.started);
+  $('#dMeta').innerHTML='<span class="mono">'+esc(D.path)+'</span> · '+fmt(D.scanned)+' files · '+bytes(D.bytes)+' · '+dur(D.finished&&D.finished-D.started)+(D.errors?' · '+D.errors+' errors':'');
+  $('#dFindings').innerHTML=!D.findings.length?'<div class="empty">'+icon('i-ok','s-good','Nothing found in this scan')+'</div>':
+    '<table><tr><th>Detection</th><th>File</th><th>Action</th><th></th></tr>'+D.findings.map(f=>'<tr><td>'+(f.scanner==='heuristic'?icon('i-warn','s-serious',f.name):icon('i-bad','s-critical',f.name))+'</td><td class="mono">'+esc(f.path)+'</td><td class="muted small">'+esc(f.action)+'</td><td style="white-space:nowrap">'+findingActions(f)+'</td></tr>').join('')+'</table>';
+  const t=Object.entries(D.by_type||{}).sort((a,b)=>b[1]-a[1]);const top=t.slice(0,7),rest=t.slice(7).reduce((a,x)=>a+x[1],0);if(rest)top.push(['Other',rest]);
+  hbar('#cTypes',top.map(([k,v])=>({label:k==='UNKNOWN'?'Unknown':k==='OTHER'?'Not identified':k,value:v})));
+}
+const findingActions=f=>f.action==='alert'?'<button class="link" data-act="quarantine" data-path="'+esc(f.path)+'" data-name="'+esc(f.name)+'">Quarantine</button><button class="link" data-act="allow" data-path="'+esc(f.path)+'">Allow</button><button class="link" data-act="reveal" data-path="'+esc(f.path)+'">Show</button>':'';
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;let r;
+  if(a==='reveal') r=await api('/api/reveal',{path:b.dataset.path});
+  if(a==='allow'){if(!confirm('Allow this file? nAV will never flag this exact file (SHA-256) again.'))return;r=await api('/api/allow',{path:b.dataset.path});}
+  if(a==='quarantine') r=await api('/api/quarantine/file',{path:b.dataset.path,name:b.dataset.name});
+  if(a==='restore'){if(!confirm('Restore this file to its original location and allow it from now on?'))return;r=await api('/api/quarantine/restore',{id:b.dataset.id});}
+  if(a==='qdelete'){if(!confirm('Permanently delete this quarantined file?'))return;r=await api('/api/quarantine/delete',{id:b.dataset.id});}
+  if(a==='unallow') r=await api('/api/allow/remove',{sha256:b.dataset.sha});
+  if(r&&r.error) toast(r.error); else if(a!=='reveal'){toast('Done');refreshTab();loadState()}});
+$('#dDelete').onclick=async()=>{if(!selScan||!confirm('Remove this scan from history?'))return;await api('/api/scan/delete',{id:selScan});selScan=null;$('#detail').classList.add('hidden');loadScans()};
+
+/* ---------- quarantine ---------- */
+async function loadQuarantine(){
+  const [q,al]=await Promise.all([api('/api/quarantine'),api('/api/allowlist')]);
+  $('#qList').innerHTML=!q.length?'<div class="empty">'+icon('i-ok','s-good','Quarantine is empty')+'</div>':
+    '<table><tr><th>When</th><th>Detection</th><th>Original location</th><th class="num">Size</th><th></th></tr>'+q.sort((a,b)=>b.timestamp-a.timestamp).map(x=>'<tr><td style="white-space:nowrap">'+when(x.timestamp)+'</td><td>'+icon('i-bad','s-critical',x.malware_name)+'</td><td class="mono">'+esc(x.original_path)+'<div class="muted">sha256 '+esc(x.sha256.slice(0,16))+'…</div></td><td class="num">'+bytes(x.file_size)+'</td><td style="white-space:nowrap"><button class="link" data-act="restore" data-id="'+esc(x.id)+'">Restore</button><button class="link" style="color:var(--crit-text)" data-act="qdelete" data-id="'+esc(x.id)+'">Delete</button></td></tr>').join('')+'</table>';
+  $('#allowList').innerHTML=!al.length?'<div class="empty">No allowed files.</div>':
+    '<table><tr><th>Added</th><th>File</th><th>SHA-256</th><th>Note</th><th></th></tr>'+al.map(a=>'<tr><td style="white-space:nowrap">'+when(a.ts)+'</td><td class="mono">'+esc(a.path)+'</td><td class="mono muted">'+esc(a.sha256.slice(0,20))+'…</td><td class="muted small">'+esc(a.note)+'</td><td><button class="link" data-act="unallow" data-sha="'+esc(a.sha256)+'">Remove</button></td></tr>').join('')+'</table>';
+}
+
+/* ---------- events ---------- */
+$('#evFilter').onclick=e=>{const b=e.target.closest('.chip');if(!b)return;EVK=b.dataset.k;$$('#evFilter .chip').forEach(x=>x.style.borderColor=x===b?'var(--series-1)':'');loadEvents()};
+async function loadEvents(){
+  const ev=await api('/api/events?limit=500'+(EVK?'&kinds='+EVK:''));
+  $('#evTable').innerHTML=!ev.length?'<div class="empty">No events.</div>':'<table><tr><th>Time</th><th></th><th>Event</th><th>Path</th><th>Source</th><th>Action</th><th></th></tr>'+ev.map(e=>'<tr><td style="white-space:nowrap">'+when(e.ts)+'</td><td>'+sevIcon(e).replace('<svg','<svg width="16" height="16"')+'</td><td>'+esc(e.title)+'</td><td class="mono">'+esc(e.path)+'</td><td class="muted small">'+esc(e.source)+'</td><td class="muted small">'+esc((e.detail||{}).action||'')+'</td><td style="white-space:nowrap">'+(e.kind==='alert'&&(e.detail||{}).action==='alert'?findingActions({action:'alert',path:e.path,name:e.title}):'')+'</td></tr>').join('')+'</table>';
+}
+
+/* ---------- settings ---------- */
+let CFG=null;
+async function loadSettings(){
+  CFG=await api('/api/config');const st=S&&S.signatures.status||{},src=st.sources||{},u=await api('/api/update');
+  $('#sigInfo').innerHTML=st.finished?'<table><tr><td>Database version</td><td class="mono">'+esc(st.version)+' · '+bytes(st.size)+' · built '+when(st.finished)+' in '+st.seconds+'s</td></tr>'+
+    '<tr><td>VirusShare MD5 hashes</td><td>'+fmt(src.virusshare_md5)+'</td></tr><tr><td>MalwareBazaar SHA-256</td><td>'+fmt(src.malwarebazaar_sha256)+(CFG.signatures.malwarebazaar_auth_key?'':' <span class="muted">(add a free Auth-Key below to enable)</span>')+'</td></tr>'+
+    '<tr><td>YARA rules (YARA Forge core + custom)</td><td>'+fmt(src.yara_rules)+' <span class="muted">('+fmt(st.yara_dropped_count)+' incompatible rules skipped)</span></td></tr><tr><td>Custom hashes</td><td>'+fmt(src.custom_hashes)+' <span class="muted mono">C:\\ProgramData\\nAV\\custom\\</span></td></tr></table>':'<div class="muted">Never updated.</div>';
+  $('#updLog').textContent=u.running?'Updating… '+(u.log||[]).slice(-1)[0]:(u.error?'Last update error: '+u.error:'');
+  const r=CFG.realtime,a=CFG.actions,sc=CFG.scan,sh=CFG.schedule,sg=CFG.signatures;
+  const chk=(id,v,l)=>'<label class="opt"><input type="checkbox" id="'+id+'" '+(v?'checked':'')+'> '+l+'</label>';
+  $('#settings').innerHTML=
+   '<div class="h" style="margin-top:0;border:0;padding-top:0">Real-time protection</div>'+
+   '<div>Enabled</div><div>'+chk('s_rt',r.enabled,'Watch files as they are written')+'</div>'+
+   '<div>Process monitor</div><div>'+chk('s_pm',r.process_monitor,'Scan every program (and script) when it starts; kill it if malicious')+'</div>'+
+   '<div>USB drives</div><div>'+chk('s_usb',r.watch_removable,'Watch and scan removable drives when connected')+'</div>'+
+   '<div>Watched folders</div><div><textarea id="s_watch" rows="4">'+esc(r.watch_paths.join('\n'))+'</textarea></div>'+
+   '<div>Excluded folders</div><div><textarea id="s_excl" rows="5">'+esc(r.exclude_paths.join('\n'))+'</textarea></div>'+
+   '<div class="h">When a threat is found</div>'+
+   '<div>Signature / YARA match</div><div>'+chk('s_aq',a.auto_quarantine,'Quarantine automatically')+' &nbsp; '+chk('s_kill',a.kill_process,'Kill processes running it')+'</div>'+
+   '<div>Heuristic alerts</div><div class="row"><span class="muted small">Auto-quarantine when score ≥</span><input type="number" id="s_hq" value="'+a.quarantine_heuristic_min_score+'" style="width:80px"><span class="muted small">(0 = never, just alert)</span></div>'+
+   '<div>Notifications</div><div>'+chk('s_notify',a.notify,'Show tray notifications')+'</div>'+
+   '<div class="h">Scanning</div>'+
+   '<div>Heuristic level</div><div><select id="s_hl">'+[['0','Off'],['1','Low (score ≥ 100)'],['2','Medium (≥ 75)'],['3','High (≥ 50)']].map(([v,l])=>'<option value="'+v+'" '+(+v===sc.heuristic_level?'selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
+   '<div>Archives / packed files</div><div>'+chk('s_arc',sc.archives,'Look inside archives')+' &nbsp; '+chk('s_pack',sc.packed,'Unpack packed executables')+'</div>'+
+   '<div>Max file size</div><div class="row"><input type="number" id="s_max" value="'+sc.max_file_mb+'" style="width:90px"><span class="muted small">MB</span></div>'+
+   '<div class="h">Schedule</div>'+
+   '<div>Daily quick scan</div><div><input type="time" id="s_qt" value="'+esc(sh.quick_scan_time)+'"> <span class="muted small">(clear to disable)</span></div>'+
+   '<div>Weekly full scan</div><div class="row"><select id="s_fd">'+['mon','tue','wed','thu','fri','sat','sun'].map(d=>'<option '+(d===sh.full_scan_day?'selected':'')+'>'+d+'</option>').join('')+'</select><input type="time" id="s_ft" value="'+esc(sh.full_scan_time)+'"></div>'+
+   '<div>Update signatures every</div><div class="row"><input type="number" id="s_up" value="'+sh.update_every_hours+'" style="width:80px"><span class="muted small">hours</span></div>'+
+   '<div class="h">Signature sources</div>'+
+   '<div>YARA Forge</div><div>'+chk('s_yf',sg.yara_forge,'Community YARA rules (core set)')+'</div>'+
+   '<div>VirusShare lists</div><div class="row"><input type="number" id="s_vs" value="'+sg.virusshare_lists+'" style="width:80px"><span class="muted small">newest lists (~65k hashes each)</span></div>'+
+   '<div>MalwareBazaar Auth-Key</div><div><input type="text" class="grow" id="s_mb" value="'+esc(sg.malwarebazaar_auth_key)+'" placeholder="free key from auth.abuse.ch" style="width:100%"></div>';
+}
+$('#btnSave').onclick=async()=>{const lines=id=>$(id).value.split('\n').map(s=>s.trim()).filter(Boolean);
+  const r=await api('/api/config',{realtime:{enabled:$('#s_rt').checked,process_monitor:$('#s_pm').checked,watch_removable:$('#s_usb').checked,watch_paths:lines('#s_watch'),exclude_paths:lines('#s_excl')},
+    actions:{auto_quarantine:$('#s_aq').checked,kill_process:$('#s_kill').checked,quarantine_heuristic_min_score:+$('#s_hq').value||0,notify:$('#s_notify').checked},
+    scan:{heuristic_level:+$('#s_hl').value,archives:$('#s_arc').checked,packed:$('#s_pack').checked,max_file_mb:+$('#s_max').value||200},
+    schedule:{quick_scan_time:$('#s_qt').value,full_scan_day:$('#s_fd').value,full_scan_time:$('#s_ft').value,update_every_hours:+$('#s_up').value||0},
+    signatures:{yara_forge:$('#s_yf').checked,virusshare_lists:+$('#s_vs').value||0,malwarebazaar_auth_key:$('#s_mb').value.trim()}});
+  toast(r.error?r.error:'Settings saved');loadState()};
+$('#btnUpdate').onclick=async()=>{const r=await api('/api/update',{});toast(r.started?'Update started':'An update is already running');
+  const t=setInterval(async()=>{const u=await api('/api/update');$('#updLog').textContent=u.running?'Updating… '+(u.log||[]).slice(-1)[0]:(u.error?'Error: '+u.error:'Done');if(!u.running){clearInterval(t);await loadState();loadSettings()}},1500)};
+
+/* ---------- charts ---------- */
+function niceMax(v){const raw=Math.max(1,v/4),p=Math.pow(10,Math.floor(Math.log10(raw))),n=raw/p;let st=(n<=1?1:n<=2?2:n<=2.5?2.5:n<=5?5:10)*p;if(st<1)st=1;if(st===2.5)st=3;return st*4}
+function stackBars(sel,data,colors,names,onClick){
+  const el=$(sel);if(!data.length){el.innerHTML='<div class="empty">No data yet.</div>';return}
+  const W=el.clientWidth||520,H=190,m={l:44,r:8,t:10,b:24},iw=W-m.l-m.r,ih=H-m.t-m.b;
+  const max=niceMax(Math.max(...data.map(d=>d.values.reduce((a,b)=>a+b,0)),1)),step=iw/data.length,bw=Math.max(4,Math.min(34,step-2)),y=v=>m.t+ih-v/max*ih;
+  let s='<svg viewBox="0 0 '+W+' '+H+'" height="'+H+'">';
+  for(let i=0;i<=4;i++){const v=max/4*i,yy=y(v);s+='<line x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+yy+'" y2="'+yy+'" stroke="'+(i?'var(--grid)':'var(--axis)')+'"/><text x="'+(m.l-6)+'" y="'+(yy+3.5)+'" text-anchor="end">'+fmt(Math.round(v))+'</text>'}
+  data.forEach((d,i)=>{const x=m.l+i*step+(step-bw)/2;let base=0;const tot=d.values.reduce((a,b)=>a+b,0);
+    d.values.forEach((v,k)=>{if(!v)return;const y0=y(base),y1=y(base+v),top=base+v===tot,r=top?Math.min(4,bw/2,y0-y1):0,gap=base>0?2:0;
+      const yb=y0-gap,h=yb-y1;if(h<=0){base+=v;return}
+      s+=top?'<path d="M'+x+','+yb+'V'+(y1+r)+'Q'+x+','+y1+' '+(x+r)+','+y1+'H'+(x+bw-r)+'Q'+(x+bw)+','+y1+' '+(x+bw)+','+(y1+r)+'V'+yb+'Z" fill="'+colors[k]+'"/>':'<rect x="'+x+'" y="'+y1+'" width="'+bw+'" height="'+h+'" fill="'+colors[k]+'"/>';base+=v});
+    s+='<rect x="'+(m.l+i*step)+'" y="'+m.t+'" width="'+step+'" height="'+ih+'" fill="transparent" data-i="'+i+'"/>';
+    if(data.length<=14||i%Math.ceil(data.length/10)===0)s+='<text x="'+(x+bw/2)+'" y="'+(H-7)+'" text-anchor="middle">'+esc(d.tick)+'</text>'});
+  s+='</svg><div class="tip"></div>';el.innerHTML=s;const tip=el.querySelector('.tip');
+  el.querySelectorAll('rect[data-i]').forEach(r=>{const d=data[+r.dataset.i];
+    r.onmouseenter=()=>{tip.innerHTML=esc(d.title)+'<br>'+d.values.map((v,k)=>'<span style="display:inline-block;width:8px;height:8px;border-radius:2px;background:'+colors[k]+';margin-right:5px"></span><b>'+fmt(v)+'</b> '+names[k]).join('<br>');
+      tip.style.display='block';const bx=(+r.getAttribute('x')+step/2)/W*el.clientWidth;tip.style.left=Math.min(Math.max(0,bx-60),el.clientWidth-220)+'px';tip.style.top='0';r.setAttribute('fill','rgba(255,255,255,.04)')};
+    r.onmouseleave=()=>{tip.style.display='none';r.setAttribute('fill','transparent')};
+    if(onClick&&d.id){r.style.cursor='pointer';r.onclick=()=>onClick(d.id)}});
+}
+function hbar(sel,data){const el=$(sel);if(!data.length){el.innerHTML='<div class="empty">No data.</div>';return}
+  const max=Math.max(...data.map(d=>d.value)),tot=data.reduce((a,d)=>a+d.value,0);
+  el.innerHTML=data.map(d=>'<div style="display:grid;grid-template-columns:100px 1fr 74px;gap:10px;align-items:center;margin:7px 0" title="'+esc(d.label)+': '+fmt(d.value)+' files"><span class="small">'+esc(d.label)+'</span><span style="height:12px;background:var(--surface-2);border-radius:0 4px 4px 0"><span style="display:block;height:100%;width:'+(d.value/max*100)+'%;background:var(--series-1);border-radius:0 4px 4px 0"></span></span><span class="muted small" style="text-align:right;font-variant-numeric:tabular-nums">'+fmt(d.value)+' ('+(d.value/tot*100).toFixed(0)+'%)</span></div>').join('')}
+window.addEventListener('resize',()=>{clearTimeout(window._rz);window._rz=setTimeout(refreshTab,200)});
+
+
+/* ---------- protection modules ---------- */
+let MODS=[], MODOPEN={};
+const MODICON={realtime:'⚡',malware:'🛡',web:'🌐',ransomware:'🔒',exploit:'🧱',vpn:'🔑'};
+async function loadModules(force){
+  const a=document.activeElement;
+  if(!force && a && $('#modGrid').contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return;   // don't clobber typing
+  MODS=await api('/api/modules');
+  const on=MODS.filter(m=>m.running).length;
+  $('#modSummary').textContent=on+' of '+MODS.length+' modules on';
+  $$('#modGrid details').forEach(d=>MODOPEN[d.dataset.k]=d.open);
+  $('#modGrid').innerHTML=MODS.map(modCard).join('');
+  $$('#modGrid details').forEach(d=>{if(MODOPEN[d.dataset.k])d.open=true});
+}
+function modPill(m){
+  if(m.busy) return '<span class="pill busy">'+esc(m.busy)+'…</span>';
+  if(m.error) return '<span class="pill err">'+(m.enabled?'Error':'Off')+'</span>';
+  if(m.running) return '<span class="pill on">● On</span>';
+  if(m.enabled) return '<span class="pill busy">Starting…</span>';
+  return '<span class="pill">Off</span>';
+}
+function modCard(m){
+  const wide=['web','ransomware','exploit','vpn'].includes(m.id)&&m.running;
+  let h='<div class="card mod'+(wide?' wide':'')+'" id="mod-'+m.id+'"><div class="modhead"><div class="ic">'+(MODICON[m.id]||'•')+'</div><div style="flex:1;min-width:0"><div class="row"><h2>'+esc(m.name)+'</h2>'+modPill(m)+'</div><div class="muted small">'+esc(m.summary)+'</div></div>'+
+    '<label class="switch" title="Turn '+esc(m.name)+(m.enabled?' off':' on')+'"><input type="checkbox" data-mod="'+m.id+'" '+(m.enabled?'checked':'')+(m.busy?' disabled':'')+'><span></span></label></div>';
+  if(m.error) h+='<div class="banner crit" style="margin-top:12px"><svg class="s-critical"><use href="#i-bad"/></svg><div>'+esc(m.error)+'</div></div>';
+  if(m.software&&m.software.length) h+='<div class="modsec"><h3>Software</h3>'+m.software.map(s=>'<div class="sw"><span>'+(s.installed?icon('i-ok','s-good',''):icon('i-info','s-info',''))+' '+esc(s.name)+'</span><span class="muted">'+esc(s.detail||(s.installed?'installed':'not installed'))+'</span></div>').join('')+'</div>';
+  const r=(MODR[m.id]||(()=>''))(m);
+  return h+r+'</div>';
+}
+const kv4=items=>'<div class="kv4">'+items.map(([k,v])=>'<div><div class="k">'+esc(k)+'</div><div class="v">'+v+'</div></div>').join('')+'</div>';
+const sel=(id,opts,cur)=>'<select id="'+id+'">'+opts.map(([v,l])=>'<option value="'+esc(v)+'"'+(v===cur?' selected':'')+'>'+esc(l)+'</option>').join('')+'</select>';
+const chk=(id,label,on)=>'<label class="opt"><input type="checkbox" id="'+id+'"'+(on?' checked':'')+'> '+esc(label)+'</label>';
+const MODR={
+ realtime(m){const s=m.status||{};if(!m.running)return '';
+   return '<div class="modsec">'+kv4([['Folders watched',fmt((s.watching||[]).length)],['Files scanned',fmt(s.scanned)],['Threats stopped',fmt(s.threats)],['Programs checked',fmt(s.processes_seen)]])+
+   '<div class="row" style="margin-top:10px"><button class="ghost" data-act="rt-pause">Pause 15 min</button>'+(s.paused_until>Date.now()/1000?'<span class="s-warning small">Paused until '+when(s.paused_until)+'</span>':'')+'</div></div>'},
+ malware(m){const s=m.status||{};if(!m.running)return '<div class="modsec muted small">Scheduled scans, USB auto-scans and automatic signature updates are off. You can still run manual scans.</div>';
+   return '<div class="modsec">'+kv4([['Signatures',fmt(s.signatures)],['Updated',s.updated?ago(s.updated):'—'],['Daily quick scan',esc(s.next_quick||'off')],['Scan now',esc(s.scan||'idle')]])+
+   '<div class="row" style="margin-top:10px"><button class="ghost" data-act="mw-quick">Quick scan</button><button class="ghost" data-act="mw-update">Update signatures</button></div></div>'},
+ web(m){const s=m.status||{},c=m.settings||{},f=c.feeds||{};let h='';
+   if(m.running){
+     h+='<div class="modsec">'+kv4([['Dangerous domains',fmt(s.domains)],['Lookups',fmt(s.queries)],['Blocked',fmt(s.blocked)],['DNS',esc((s.transport||'')+' · '+(s.upstream||'').split(' (')[0])]])+'</div>';
+     h+='<div class="modsec"><h3>Recently blocked</h3>'+((s.recent||[]).length?'<table><tr><th>When</th><th>Website</th><th>Why</th><th></th></tr>'+s.recent.slice(0,10).map(r=>'<tr><td class="small" style="white-space:nowrap">'+ago(r.t)+'</td><td class="mono">'+esc(r.domain)+'</td><td class="muted small">'+esc(r.source)+'</td><td><button class="link" data-act="web-allow" data-d="'+esc(r.rule)+'">Allow</button></td></tr>').join('')+'</table>':'<div class="muted small">Nothing blocked yet.</div>')+'</div>';
+     h+='<div class="modsec"><h3>Check a website</h3><div class="row"><input type="text" id="webTest" placeholder="example.com" style="min-width:240px"><button class="ghost" data-act="web-test">Check</button><span id="webTestOut" class="small"></span></div></div>';
+   }
+   h+='<details class="more" data-k="web"><summary>Settings &amp; lists</summary><div class="setgrid" style="margin-top:10px">'+
+     '<div>Encrypted DNS provider</div><div>'+sel('webUp',[['quad9','Quad9 - blocks malware (recommended)'],['cloudflare','Cloudflare - malware blocking']],c.upstream)+'</div>'+
+     '<div>Block lists</div><div style="display:grid;gap:6px">'+chk('wf_hagezi_tif','HaGeZi Threat Intelligence (malware, phishing, scam)',f.hagezi_tif!==false)+chk('wf_phishing_army','Phishing Army',f.phishing_army!==false)+chk('wf_urlhaus','abuse.ch URLhaus (needs abuse.ch key in Settings)',f.urlhaus!==false)+chk('wf_threatfox','abuse.ch ThreatFox (needs abuse.ch key)',f.threatfox!==false)+chk('wf_ads','Also block ads & trackers',!!f.ads)+'</div>'+
+     '<div>Options</div><div style="display:grid;gap:6px">'+chk('webFb','Keep Quad9 as backup DNS (internet keeps working if the agent stops)',c.fallback_dns!==false)+chk('webDoh','Stop browsers bypassing the filter (turns off browser "secure DNS"; shows as "managed by your organization")',c.block_browser_doh!==false)+chk('webNt','Notify me when a site is blocked',c.notify!==false)+'</div>'+
+     '<div>Always allow</div><div><textarea id="webAllow" rows="3" placeholder="one domain per line">'+esc((c.allow_domains||[]).join('\n'))+'</textarea></div>'+
+     '<div>Always block</div><div><textarea id="webBlock" rows="3" placeholder="one domain per line">'+esc((c.block_domains||[]).join('\n'))+'</textarea></div>'+
+     '<div></div><div class="row"><button class="primary" data-act="web-save">Save</button>'+(m.running?'<button class="ghost" data-act="web-feeds">Update block lists now</button>':'')+'</div></div></details>';
+   return h},
+ ransomware(m){const s=m.status||{},c=m.settings||{};let h='';
+   if(m.running){
+     h+='<div class="modsec">'+kv4([['Protected folders',fmt((s.watching||[]).length)],['Decoy files',fmt(s.canaries)],['Blocked commands',fmt(s.blocked_commands)],['Last snapshot',s.last_snapshot?ago(s.last_snapshot):'pending']])+'</div>';
+     if((s.suspended||[]).length) h+='<div class="modsec"><div class="banner crit"><svg class="s-critical"><use href="#i-bad"/></svg><div style="flex:1"><b>Frozen programs - decide what to do:</b><table style="margin-top:6px">'+s.suspended.map(p=>'<tr><td><b>'+esc(p.name)+'</b> <span class="muted">pid '+p.pid+'</span><div class="mono small">'+esc(p.exe)+'</div><div class="small muted">'+esc(p.reason)+'</div></td><td style="white-space:nowrap"><button class="danger" data-act="rw-kill" data-pid="'+p.pid+'">Kill</button> <button class="ghost" data-act="rw-resume" data-pid="'+p.pid+'">Resume</button> <button class="link" data-act="rw-trust" data-pid="'+p.pid+'">Trust</button></td></tr>').join('')+'</table></div></div></div>';
+     if((s.incidents||[]).length) h+='<div class="modsec"><h3>Incidents</h3><table>'+s.incidents.map(i=>'<tr><td class="small" style="white-space:nowrap">'+when(i.t)+'</td><td>'+esc(i.reason)+'<div class="muted small">'+esc((i.processes||[]).map(p=>p.name+' ('+p.state+')').join(', ')||'no writer identified')+'</div></td></tr>').join('')+'</table></div>';
+     h+='<div class="modsec"><h3>Recovery snapshots</h3><div class="row"><button class="ghost" data-act="rw-snap">Create snapshot now</button><button class="ghost" data-act="rw-list">Show snapshots</button></div><div id="rwSnaps" style="margin-top:8px"></div></div>';
+   }
+   h+='<details class="more" data-k="rw"><summary>Settings</summary><div class="setgrid" style="margin-top:10px">'+
+     '<div>Protected folders</div><div><textarea id="rwFolders" rows="4" placeholder="Leave empty for Documents, Desktop, Pictures, Music, Videos, OneDrive">'+esc((c.folders||[]).join('\n'))+'</textarea></div>'+
+     '<div>When ransomware is detected</div><div>'+sel('rwAction',[['suspend','Freeze the program and ask me'],['kill','Kill the program immediately']],c.action)+'</div>'+
+     '<div>Mass-encryption trigger</div><div class="row"><input type="number" id="rwThr" min="3" max="200" value="'+(c.burst_threshold||10)+'" style="width:80px"> <span class="muted small">files within</span> <input type="number" id="rwWin" min="5" max="120" value="'+(c.burst_window_s||20)+'" style="width:80px"> <span class="muted small">seconds</span></div>'+
+     '<div>Snapshots</div><div class="row"><span class="muted small">every</span><input type="number" id="rwEvery" min="0" max="168" value="'+(c.snapshot_every_hours??24)+'" style="width:80px"><span class="muted small">hours (0 = off), keep</span><input type="number" id="rwKeep" min="1" max="30" value="'+(c.snapshots_keep||7)+'" style="width:70px"></div>'+
+     '<div>Options</div><div style="display:grid;gap:6px">'+chk('rwCan','Plant hidden decoy files',c.canaries!==false)+chk('rwTam','Block deleting shadow copies / backups / recovery',c.block_recovery_tampering!==false)+'</div>'+
+     ((c.trusted_programs||[]).length?'<div>Trusted programs</div><div>'+c.trusted_programs.map(x=>'<div class="row small"><span class="mono">'+esc(x)+'</span><button class="link" data-act="rw-untrust" data-exe="'+esc(x)+'">remove</button></div>').join('')+'</div>':'')+
+     '<div></div><div><button class="primary" data-act="rw-save">Save</button></div></div></details>';
+   return h},
+ exploit(m){const s=m.status||{},c=m.settings||{};let h='';
+   const rules=s.rules||{}, modes=Object.assign({},s.modes||{}, c.rules||{});
+   if(m.running){
+     h+='<div class="modsec"><h3>Attack-surface rules</h3><table><tr><th>Rule</th><th class="num">Hits</th><th>Mode</th></tr>'+Object.keys(rules).map(k=>'<tr><td>'+esc(rules[k])+'</td><td class="num">'+fmt((s.hits||{})[k])+'</td><td>'+sel('xr_'+k,[['block','Block'],['audit','Audit only'],['off','Off']],modes[k]||'block')+'</td></tr>').join('')+'</table>'+
+       '<div class="row" style="margin-top:8px"><button class="primary" data-act="x-save">Save rules</button><span class="muted small">Hardened apps: '+esc((s.hardened_apps||[]).length?s.hardened_apps.length+' (Office, PDF readers)':'none')+' · Vulnerable-driver blocklist: '+(s.driver_blocklist?'on (after reboot)':'off')+'</span></div></div>';
+     h+='<div class="modsec"><h3>Recent detections</h3>'+((s.recent||[]).length?'<table>'+s.recent.slice(0,10).map(r=>'<tr><td><b>'+esc(r.mode==='block'?'Blocked':'Audit')+'</b> '+esc(r.reason)+'<div class="mono small muted">'+esc(r.cmdline)+'</div></td><td style="white-space:nowrap">'+(r.exe?'<button class="link" data-act="x-allow" data-exe="'+esc(r.exe)+'">Allow program</button>':'')+'</td></tr>').join('')+'</table>':'<div class="muted small">Nothing detected yet.</div>')+'</div>';
+   }
+   h+='<details class="more" data-k="x"><summary>Settings</summary><div class="setgrid" style="margin-top:10px"><div>Windows mitigations</div><div style="display:grid;gap:6px">'+
+     chk('xHard','Force DEP, SEHOP, ASLR and block remote image loads for Office & PDF readers',c.harden_apps!==false)+chk('xDrv','Enable Microsoft vulnerable-driver blocklist (takes effect after reboot)',c.driver_blocklist!==false)+'</div>'+
+     ((c.allow_programs||[]).length?'<div>Allowed programs</div><div>'+c.allow_programs.map(x=>'<div class="row small"><span class="mono">'+esc(x)+'</span><button class="link" data-act="x-unallow" data-exe="'+esc(x)+'">remove</button></div>').join('')+'</div>':'')+
+     '<div></div><div><button class="primary" data-act="x-save2">Save</button></div></div></details>';
+   return h},
+ vpn(m){const s=m.status||{},c=m.settings||{};let h='';
+   if(m.running){
+     const st=s.stats||{};
+     h+='<div class="modsec"><h3>Your VPN connections</h3>'+((s.tunnels||[]).length?'<table><tr><th>Name</th><th>Server</th><th>Status</th><th>Auto-connect</th><th></th></tr>'+s.tunnels.map(t=>{const x=st[t.name]||{};return '<tr><td><b>'+esc(t.name)+'</b>'+(t.full_tunnel?'<div class="small s-good">all traffic · kill switch</div>':'<div class="small muted">split tunnel</div>')+'</td><td class="mono">'+esc(x.endpoint||t.endpoint)+'</td><td>'+(t.connected?'<span class="s-good"><b>Connected</b></span><div class="small muted">'+(x.latest_handshake?'handshake '+ago(x.latest_handshake):'connecting…')+' · ↓'+bytes(x.rx)+' ↑'+bytes(x.tx)+'</div>':'<span class="muted">Disconnected</span>')+'</td><td><input type="radio" name="vpnAuto" data-act="vpn-auto" data-n="'+esc(t.name)+'"'+(c.auto_connect===t.name?' checked':'')+'></td><td style="white-space:nowrap">'+(t.connected?'<button class="ghost" data-act="vpn-off" data-n="'+esc(t.name)+'">Disconnect</button>':'<button class="primary" data-act="vpn-on" data-n="'+esc(t.name)+'">Connect</button>')+' <button class="link" data-act="vpn-del" data-n="'+esc(t.name)+'">Delete</button></td></tr>'}).join('')+'</table>':'<div class="muted small">No VPN configuration yet - import one below.</div>')+'</div>';
+     h+='<div class="modsec"><h3>Add a VPN configuration</h3><div class="muted small" style="margin-bottom:8px">Get a WireGuard <span class="mono">.conf</span> file from your VPN provider - e.g. <b>Proton VPN Free</b> (account.protonvpn.com → Downloads → WireGuard configuration), Mullvad, IVPN - or from your own WireGuard server.</div>'+
+       '<div class="row"><input type="text" id="vpnName" placeholder="Name, e.g. proton-nl" style="width:200px"><input type="file" id="vpnFile" accept=".conf,text/plain"><button class="primary" data-act="vpn-import">Import</button></div>'+
+       '<details class="more" data-k="vpnpaste"><summary>…or paste the configuration text</summary><textarea id="vpnText" rows="8" placeholder="[Interface]&#10;PrivateKey = …&#10;Address = …&#10;DNS = …&#10;&#10;[Peer]&#10;PublicKey = …&#10;AllowedIPs = 0.0.0.0/0&#10;Endpoint = …"></textarea></details></div>';
+   }
+   h+='<details class="more" data-k="vpnset"><summary>Settings</summary><div style="margin-top:8px">'+chk('vpnWeb','Filter DNS inside the VPN with Web Protection (when it is on)',c.use_web_dns!==false)+' <button class="ghost" data-act="vpn-save" style="margin-left:10px">Save</button></div></details>';
+   return h},
+};
+async function modAct(id,name,args){const r=await api('/api/modules/'+id+'/action',{name,args:args||{}});if(r.error)toast('Error: '+r.error);return r}
+async function modSave(id,vals){const r=await api('/api/modules/'+id+'/settings',vals);toast(r.error?'Error: '+r.error:'Saved');loadModules(true)}
+const lines=id=>$(id).value.split(/[\n,]+/).map(x=>x.trim()).filter(Boolean);
+$('#modGrid').addEventListener('change',async e=>{
+  const t=e.target;
+  if(t.dataset.mod){t.disabled=true;await api('/api/modules/'+t.dataset.mod+'/enable',{on:t.checked});toast((t.checked?'Turning on ':'Turning off ')+MODS.find(m=>m.id===t.dataset.mod).name+'…');setTimeout(()=>loadModules(true),800);return}
+  if(t.dataset.act==='vpn-auto'){await modSave('vpn',{auto_connect:t.dataset.n})}
+});
+$('#modGrid').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-act]');if(!b||b.tagName==='INPUT')return;const a=b.dataset.act;
+  if(a==='rt-pause'){await api('/api/realtime',{pause:15});toast('Real-time protection paused for 15 minutes')}
+  else if(a==='mw-quick'){await api('/api/scan',{kind:'quick'});toast('Quick scan started - see the Scan tab')}
+  else if(a==='mw-update'){await api('/api/update',{});toast('Signature update started')}
+  else if(a==='web-test'){const r=await modAct('web','test',{domain:$('#webTest').value});if(!r.error)$('#webTestOut').innerHTML=r.blocked?icon('i-bad','s-critical','Blocked - '+r.source):icon('i-ok','s-good','Not on any block list');return}
+  else if(a==='web-allow'){if(!confirm('Always allow '+b.dataset.d+'?'))return;await modAct('web','allow',{domain:b.dataset.d});toast('Allowed '+b.dataset.d)}
+  else if(a==='web-feeds'){await modAct('web','update_feeds');toast('Updating block lists in the background…')}
+  else if(a==='web-save'){const feeds={};['hagezi_tif','phishing_army','urlhaus','threatfox','ads'].forEach(k=>feeds[k]=$('#wf_'+k).checked);
+    await modSave('web',{upstream:$('#webUp').value,feeds,fallback_dns:$('#webFb').checked,block_browser_doh:$('#webDoh').checked,notify:$('#webNt').checked,allow_domains:lines('#webAllow'),block_domains:lines('#webBlock')});return}
+  else if(a==='rw-kill'||a==='rw-resume'||a==='rw-trust'){await modAct('ransomware',a.slice(3),{pid:+b.dataset.pid});toast('Done')}
+  else if(a==='rw-snap'){toast('Creating snapshot - this can take a minute…');const r=await modAct('ransomware','snapshot');if(!r.error)toast('Snapshot created')}
+  else if(a==='rw-list'){const r=await modAct('ransomware','snapshots');if(r.error)return;$('#rwSnaps').innerHTML=r.snapshots.length?'<table><tr><th>Created</th><th>Drive</th><th></th><th></th></tr>'+r.snapshots.map(s=>'<tr><td>'+esc(new Date(s.created).toLocaleString())+'</td><td>'+esc(s.drive||'')+'</td><td class="muted small">'+(s.ours?'nAV':'Windows')+'</td><td><button class="link" data-act="rw-browse" data-id="'+esc(s.id)+'">Browse files</button></td></tr>').join('')+'</table>':'<div class="muted small">No snapshots on this PC yet.</div>';return}
+  else if(a==='rw-browse'){const r=await modAct('ransomware','browse',{id:b.dataset.id});if(!r.error)toast('Opened '+r.path);return}
+  else if(a==='rw-untrust'){await modAct('ransomware','untrust',{exe:b.dataset.exe})}
+  else if(a==='rw-save'){await modSave('ransomware',{folders:lines('#rwFolders'),action:$('#rwAction').value,burst_threshold:+$('#rwThr').value,burst_window_s:+$('#rwWin').value,snapshot_every_hours:+$('#rwEvery').value,snapshots_keep:+$('#rwKeep').value,canaries:$('#rwCan').checked,block_recovery_tampering:$('#rwTam').checked});return}
+  else if(a==='x-save'){const rules={};$$('#modGrid select[id^="xr_"]').forEach(s=>rules[s.id.slice(3)]=s.value);await modSave('exploit',{rules});return}
+  else if(a==='x-save2'){await modSave('exploit',{harden_apps:$('#xHard').checked,driver_blocklist:$('#xDrv').checked});return}
+  else if(a==='x-allow'){if(!confirm('Never block '+b.dataset.exe+' with exploit rules?'))return;await modAct('exploit','allow_program',{exe:b.dataset.exe});toast('Allowed')}
+  else if(a==='x-unallow'){await modAct('exploit','unallow_program',{exe:b.dataset.exe})}
+  else if(a==='vpn-import'){let name=$('#vpnName').value.trim(),text=$('#vpnText')?$('#vpnText').value.trim():'';const f=$('#vpnFile').files[0];
+    if(f){text=await f.text();if(!name)name=f.name.replace(/\.conf$/i,'').replace(/[^A-Za-z0-9_=+.-]/g,'-').slice(0,32)}
+    if(!name||!text){toast('Give the connection a name and choose a .conf file (or paste it)');return}
+    const r=await modAct('vpn','import',{name,conf:text});if(!r.error)toast('Imported '+name)}
+  else if(a==='vpn-on'){toast('Connecting '+b.dataset.n+'…');await modAct('vpn','connect',{name:b.dataset.n})}
+  else if(a==='vpn-off'){await modAct('vpn','disconnect',{name:b.dataset.n})}
+  else if(a==='vpn-del'){if(!confirm('Delete VPN configuration '+b.dataset.n+'?'))return;await modAct('vpn','delete',{name:b.dataset.n})}
+  else if(a==='vpn-save'){await modSave('vpn',{use_web_dns:$('#vpnWeb').checked});return}
+  loadModules(true);
+});
+
+/* ---------- boot ---------- */
+(async()=>{await loadState();loadOverview();setInterval(loadState,2000);setInterval(()=>{if(TAB==='protection')loadModules();},3000);setInterval(()=>{if(TAB==='overview')loadOverview();if(TAB==='events')loadEvents()},10000)})();
+</script>
+</body>
+</html>

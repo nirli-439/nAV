@@ -9,6 +9,7 @@
  */
 
 #include "whitelist.h"
+#include "util_u8.h"
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -216,11 +217,10 @@ bool Whitelist::is_signer_trusted(const char* file_path) const
     if (!have_signers) return false;
 
     /* Convert path to wide string for WinVerifyTrust */
-    int wide_len = MultiByteToWideChar(CP_ACP, 0, file_path, -1, NULL, 0);
-    if (wide_len <= 0) return false;
-
-    std::vector<wchar_t> wide_path((size_t)wide_len);
-    MultiByteToWideChar(CP_ACP, 0, file_path, -1, wide_path.data(), wide_len);
+    std::wstring wide_str = akav_u8_to_wide(file_path);
+    if (wide_str.empty()) return false;
+    std::vector<wchar_t> wide_path(wide_str.begin(), wide_str.end());
+    wide_path.push_back(L'\0');
 
     /* ── Attempt 1: Embedded Authenticode signature ─────────────── */
     GUID policy_guid = WINTRUST_ACTION_GENERIC_VERIFY_V2;
@@ -346,6 +346,36 @@ void Whitelist::stats(uint32_t* hash_count, uint32_t* path_count,
     if (path_count)   *path_count   = (uint32_t)path_prefixes_.size();
     if (signer_count) *signer_count = (uint32_t)signers_.size();
     ReleaseSRWLockShared(&lock_);
+}
+
+} /* namespace akav */
+
+namespace akav {
+
+bool Whitelist::has_valid_signature(const char* file_path) const
+{
+    if (!file_path || !file_path[0]) return false;
+    std::wstring w = akav_u8_to_wide(file_path);
+    if (w.empty()) return false;
+
+    GUID policy_guid = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+    WINTRUST_FILE_INFO file_info{};
+    file_info.cbStruct = sizeof(file_info);
+    file_info.pcwszFilePath = w.c_str();
+
+    WINTRUST_DATA trust_data{};
+    trust_data.cbStruct = sizeof(trust_data);
+    trust_data.dwUIChoice = WTD_UI_NONE;
+    trust_data.fdwRevocationChecks = WTD_REVOKE_NONE;
+    trust_data.dwUnionChoice = WTD_CHOICE_FILE;
+    trust_data.pFile = &file_info;
+    trust_data.dwStateAction = WTD_STATEACTION_VERIFY;
+    trust_data.dwProvFlags = WTD_CACHE_ONLY_URL_RETRIEVAL;
+
+    LONG status = WinVerifyTrust(NULL, &policy_guid, &trust_data);
+    trust_data.dwStateAction = WTD_STATEACTION_CLOSE;
+    WinVerifyTrust(NULL, &policy_guid, &trust_data);
+    return status == ERROR_SUCCESS;
 }
 
 } /* namespace akav */

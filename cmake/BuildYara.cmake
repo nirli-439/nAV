@@ -1,8 +1,9 @@
 # BuildYara.cmake -- Fetch and build libyara as a static library.
 #
 # Produces a target `yara_lib` that other targets can link against.
-# Compiles YARA v4.5.2 core + proc/windows.c with a no-module stub
-# (basic string/hex matching only — no pe/elf/math module conditions).
+# Compiles YARA v4.5.2 core + proc/windows.c + the self-contained modules
+# (pe, elf, math, time, console, string, dotnet, hash via Windows CryptoAPI).
+# magic/cuckoo/macho/dex are left out (they need extra third-party libraries).
 
 include(FetchContent)
 
@@ -24,65 +25,26 @@ list(FILTER YARA_CORE_SRCS EXCLUDE REGEX "modules\\.c$")
 # Windows process scanning
 set(YARA_PROC_SRCS "${yara_SOURCE_DIR}/libyara/proc/windows.c")
 
-# ── Generate stub modules.c (no module support) ──────────────────
-# This provides the module dispatch functions that YARA's core expects.
-# Rules using "import pe" etc. will fail compilation, but basic
-# string/hex/condition matching works perfectly.
-file(WRITE "${yara_BINARY_DIR}/modules_stub.c" [=[
-/* Auto-generated stub — no YARA modules enabled */
-#include <yara/modules.h>
-
-int yr_modules_do_declarations(
-    const char* module_name, YR_OBJECT* main_structure)
-{
-    (void)module_name;
-    (void)main_structure;
-    return ERROR_UNKNOWN_MODULE;
-}
-
-int yr_modules_do_load(
-    const char* module_name, YR_SCAN_CONTEXT* context,
-    YR_OBJECT* module_object, void* module_data, size_t module_data_size)
-{
-    (void)module_name;
-    (void)context;
-    (void)module_object;
-    (void)module_data;
-    (void)module_data_size;
-    return ERROR_UNKNOWN_MODULE;
-}
-
-int yr_modules_do_unload(
-    const char* module_name, YR_OBJECT* module_object)
-{
-    (void)module_name;
-    (void)module_object;
-    return ERROR_UNKNOWN_MODULE;
-}
-
-int yr_modules_initialize(void)
-{
-    return ERROR_SUCCESS;
-}
-
-int yr_modules_finalize(void)
-{
-    return ERROR_SUCCESS;
-}
-
-int yr_modules_load(const char* module_name, YR_SCAN_CONTEXT* context)
-{
-    (void)module_name;
-    (void)context;
-    return ERROR_UNKNOWN_MODULE;
-}
-
-int yr_modules_unload_all(YR_SCAN_CONTEXT* context)
-{
-    (void)context;
-    return ERROR_SUCCESS;
-}
-]=])
+# ── Modules ───────────────────────────────────────────────────────
+# libyara/modules.c builds the module table from modules/module_list, which
+# includes pe/elf/math/time/console/string/tests unconditionally and the rest
+# behind *_MODULE defines.
+set(YARA_MODULE_SRCS
+    "${yara_SOURCE_DIR}/libyara/modules.c"
+    "${yara_SOURCE_DIR}/libyara/modules/tests/tests.c"
+    "${yara_SOURCE_DIR}/libyara/modules/pe/pe.c"
+    "${yara_SOURCE_DIR}/libyara/modules/pe/pe_utils.c"
+    "${yara_SOURCE_DIR}/libyara/modules/elf/elf.c"
+    "${yara_SOURCE_DIR}/libyara/modules/math/math.c"
+    "${yara_SOURCE_DIR}/libyara/modules/time/time.c"
+    "${yara_SOURCE_DIR}/libyara/modules/console/console.c"
+    "${yara_SOURCE_DIR}/libyara/modules/string/string.c"
+    "${yara_SOURCE_DIR}/libyara/modules/dotnet/dotnet.c"
+    "${yara_SOURCE_DIR}/libyara/modules/hash/hash.c"
+)
+# TLSH implementation used by elf.telfhash()
+file(GLOB YARA_TLSH_SRCS "${yara_SOURCE_DIR}/libyara/tlshc/*.c")
+list(APPEND YARA_MODULE_SRCS ${YARA_TLSH_SRCS})
 
 # ── Generate config.h for Windows/MSVC ────────────────────────────
 file(WRITE "${yara_BINARY_DIR}/config.h" [=[
@@ -102,8 +64,8 @@ file(WRITE "${yara_BINARY_DIR}/config.h" [=[
 /* No OpenSSL — use built-in crypto where possible */
 /* #undef HAVE_LIBCRYPTO */
 
-/* TLSH support (built-in) */
-/* #undef HAVE_WINCRYPT_H */
+/* Windows CryptoAPI backs the hash module and pe.imphash() */
+#define HAVE_WINCRYPT_H 1
 
 #endif /* YARA_CONFIG_H */
 ]=])
@@ -112,7 +74,7 @@ file(WRITE "${yara_BINARY_DIR}/config.h" [=[
 add_library(yara_lib STATIC
     ${YARA_CORE_SRCS}
     ${YARA_PROC_SRCS}
-    "${yara_BINARY_DIR}/modules_stub.c"
+    ${YARA_MODULE_SRCS}
 )
 
 target_include_directories(yara_lib
@@ -128,6 +90,9 @@ target_compile_definitions(yara_lib PRIVATE
     HAVE_STDINT_H=1
     _CRT_SECURE_NO_WARNINGS
     BUCKETS_256
+    DOTNET_MODULE
+    HASH_MODULE
+    HAVE_WINCRYPT_H=1
     # Disable features we don't need
     YR_BUILDING_MODULE_ONLY=0
 )
