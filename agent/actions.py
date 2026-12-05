@@ -1,8 +1,10 @@
 """What happens when something is detected: kill, quarantine, record, notify."""
 import ctypes
+import fnmatch
 import hashlib
 import logging
 import os
+import re
 import threading
 from ctypes import wintypes
 
@@ -135,7 +137,56 @@ def sha256_file(path):
     return h.hexdigest()
 
 
-def is_allowed(path):
+_excl_cache = {"mtime": None, "trusted": (), "patterns": (), "platform": True}
+
+
+def _exclusions():
+    """Compiled "exclusions" config, re-read only when config.json changes (hot path)."""
+    try:
+        m = os.stat(config.CONFIG_PATH).st_mtime_ns
+    except OSError:
+        m = 0
+    if _excl_cache["mtime"] != m:
+        e = config.load().get("exclusions", {})
+        _excl_cache.update(
+            mtime=m,
+            trusted=tuple(os.path.normcase(os.path.normpath(p)).rstrip("\\/") + os.sep
+                          for p in e.get("trusted_paths", []) if p),
+            patterns=tuple(os.path.normcase(p) for p in e.get("skip_patterns", []) if p),
+            platform=bool(e.get("ignore_foreign_platform_rules", True)))
+    return _excl_cache
+
+
+def path_excluded(path):
+    """True for files under a trusted folder or matching a skip pattern."""
+    e = _exclusions()
+    n = os.path.normcase(os.path.normpath(path))
+    return n.startswith(e["trusted"]) or any(fnmatch.fnmatch(n, p) for p in e["patterns"])
+
+
+_FOREIGN_RULE = re.compile(r"(?i)(^|[_\-.])(LNX|LINUX|ELF|MACOS|OSX|MACH-?O|ANDROID|APK)([_\-.]|$)")
+_FOREIGN_MAGIC = (b"\x7fELF", b"\xfe\xed\xfa\xce", b"\xfe\xed\xfa\xcf", b"\xce\xfa\xed\xfe",
+                  b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"#!", b"PK\x03\x04")
+
+
+def foreign_platform_hit(path, result):
+    """A Linux/macOS/Android-only YARA rule matching a file that is none of those
+    (e.g. a Windows text file that merely mentions /etc/passwd): not a real threat here."""
+    if not result or not _exclusions()["platform"] or result.get("scanner_id") == "hash":
+        return False
+    if not _FOREIGN_RULE.search(result.get("malware_name") or ""):
+        return False
+    try:
+        with open(path, "rb") as f:
+            head = f.read(4)
+    except OSError:
+        return False
+    return not head.startswith(_FOREIGN_MAGIC)
+
+
+def is_allowed(path, result=None):
+    if path_excluded(path) or foreign_platform_hit(path, result):
+        return True
     try:
         allowed = {a["sha256"] for a in store.allowlist()}
         return bool(allowed) and sha256_file(path) in allowed
@@ -167,7 +218,8 @@ def handle(path, result, source, pid=None):
     cfg = config.load()["actions"]
     name = result.get("malware_name") or "Unknown"
     heuristic = result.get("scanner_id") == "heuristic"
-    if is_allowed(path):
+    if is_allowed(path, result):
+        log.info("ignored %s on %s (trusted / excluded)", name, path)
         return {"action": "allowed"}
     score = float(result.get("heuristic_score") or 0)
     hq = int(cfg.get("quarantine_heuristic_min_score") or 0)

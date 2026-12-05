@@ -259,9 +259,17 @@ class Manager:
         m = self.get(mid)
         vals = {k: v for k, v in vals.items() if k != "enabled"}
         m.save_cfg(vals)
+        saved = m.cfg()
+
+        def same(a, b):
+            if isinstance(a, dict) and isinstance(b, dict):
+                return all(same(v, b.get(k)) for k, v in a.items())
+            return a == b
+        bad = [k for k, v in vals.items() if not same(v, saved.get(k))]
         if m.running:
             threading.Thread(target=self._restart_settings, args=(m,), daemon=True).start()
-        return m.info()
+        store.add_event("module", "info", "%s settings changed" % m.name, ", ".join(sorted(vals)), "user")
+        return dict(m.info(), saved_ok=not bad, unsaved=bad, applying=m.running)
 
     def _restart_settings(self, m):
         with m.lock:

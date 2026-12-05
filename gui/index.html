@@ -120,6 +120,23 @@ details.more summary{cursor:pointer;color:var(--series-1);font-size:13px;margin-
 .npanel .ni svg{width:16px;height:16px;margin-top:2px}
 .npanel .nt{font-weight:600}.npanel .nm{color:var(--text-secondary);font-size:12.5px;white-space:pre-line;overflow-wrap:anywhere}
 .npanel .nmeta{color:var(--text-secondary);font-size:11.5px;margin-top:3px}
+.levels{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:12px}
+.lvl{border:1px solid var(--border);border-radius:12px;padding:12px 14px;cursor:pointer;background:var(--surface-2);text-align:left;color:inherit;font:inherit;border-top:3px solid var(--lc,var(--border))}
+.lvl:hover{filter:brightness(1.12)}
+.lvl.on{box-shadow:0 0 0 2px var(--lc) inset;background:var(--surface-1)}
+.lvl .t{font-weight:700;font-size:15px}.lvl .s{font-size:12px;color:var(--lc);font-weight:600;margin-top:2px}.lvl .d{font-size:12px;margin-top:6px;color:var(--text-secondary);line-height:1.4}
+.lvl .cur{float:right;font-size:11px;font-weight:700;color:var(--lc)}
+.savest{font-size:12px;margin-left:auto;white-space:nowrap}
+.scroll{max-height:440px;overflow:auto}
+.rk{display:inline-block;font-size:11px;font-weight:700;border-radius:6px;padding:1px 7px;border:1px solid var(--border)}
+.rk.critical{color:#fff;background:rgba(220,60,61,.85);border-color:transparent}.rk.high{color:var(--crit-text);border-color:rgba(220,60,61,.6)}
+.rk.medium{color:var(--warning);border-color:rgba(251,179,21,.5)}.rk.low{color:var(--text-secondary)}.rk.none{color:var(--good-text);border-color:rgba(12,163,12,.4)}
+.rk.blocked{color:var(--crit-text);border-color:rgba(220,60,61,.6)}.rk.allowed{color:var(--good-text);border-color:rgba(12,163,12,.4)}.rk.error{color:var(--warning);border-color:rgba(251,179,21,.5)}
+.kev{font-size:10.5px;font-weight:700;color:#fff;background:#b3261e;border-radius:4px;padding:1px 5px;margin-left:4px}
+a.btnlink{display:inline-flex;align-items:center;gap:4px;padding:6px 12px;border-radius:8px;border:1px solid var(--border);color:var(--text-primary);text-decoration:none;font-size:13px;white-space:nowrap}
+a.btnlink:hover{background:var(--surface-2)}
+.split{display:grid;grid-template-columns:3fr 1fr;gap:16px}
+@media(max-width:1000px){.levels{grid-template-columns:1fr 1fr}.split{grid-template-columns:1fr}}
 .logo{width:28px;height:28px}
 </style>
 </head>
@@ -182,6 +199,9 @@ details.more summary{cursor:pointer;color:var(--series-1);font-size:13px;margin-
 
 <!-- ============ PROTECTION MODULES ============ -->
 <section data-page="protection" class="hidden" style="display:grid;gap:18px">
+  <div class="card"><div class="row" style="justify-content:space-between"><div><h2 style="margin:0 0 4px">Protection level</h2>
+  <div class="muted small">One click sets every protection setting below. Changing a setting by hand switches the level to <b>Custom</b>. The VPN is never changed by a level.</div></div>
+  <div id="lvlCur" class="small"></div></div><div class="levels" id="levels"></div></div>
   <div class="card"><div class="row" style="justify-content:space-between"><div><h2 style="margin:0 0 4px">Protection modules</h2>
   <div class="muted small">Turn on the protection you want. Modules that need extra software (like WireGuard for the VPN) download and verify it automatically when you switch them on.</div></div>
   <div id="modSummary" class="muted small"></div></div></div>
@@ -267,7 +287,7 @@ details.more summary{cursor:pointer;color:var(--series-1);font-size:13px;margin-
   <div class="card">
     <h2>Settings</h2>
     <div class="setgrid" id="settings"></div>
-    <div class="row" style="margin-top:16px"><button class="primary" id="btnSave">Save settings</button><span class="muted small">Real-time protection restarts with the new settings.</span></div>
+    <div class="row" style="margin-top:16px"><button class="primary" id="btnSave">Save settings</button><span class="muted small">Real-time protection restarts with the new settings.</span><span id="saveMsg" class="small"></span></div>
   </div>
 </section>
 </main>
@@ -306,6 +326,7 @@ async function loadState(){
   if(sig.finished && Date.now()/1000-sig.finished>3*86400) b+='<div class="banner warn"><svg class="s-warning"><use href="#i-warn"/></svg><div><b>Signatures are '+Math.round((Date.now()/1000-sig.finished)/86400)+' days old.</b> Updates may be failing — check the Events tab.</div></div>';
   $('#banners').innerHTML=b;
   if(TAB==='overview') renderOverviewState();
+  if(TAB==='protection'&&LVL&&S.level!==LVL.current) renderLevels();
   if(TAB==='scan') renderScanProgress();
 }
 
@@ -335,7 +356,8 @@ function renderOverviewState(){
     ['Scheduled scans & updates', true, 'quick daily · full weekly · updates every few hours'],
     ['Kernel minifilter (pre-execution blocking)', S.driver&&S.driver.connected, S.driver&&S.driver.loaded?(S.driver.connected?'connected · '+fmt(S.driver.requests)+' image loads checked · '+fmt(S.driver.blocked)+' blocked':'loaded, agent not connected'):'not installed (see driver\\README.md)'],
   ];
-  const MN={realtime:'Real-Time Protection',malware:'Malware Protection',web:'Web Protection',ransomware:'Ransomware Protection',exploit:'Exploit Protection',vpn:'VPN'};Object.entries(S.modules||{}).forEach(([k,v])=>{if(k!=='realtime')comp.push([MN[k]+' module',v.running&&!v.error,v.error?('error: '+v.error):v.running?'on':v.enabled?'starting':'off - turn on in Protection tab'])});
+  const MN={realtime:'Real-Time Protection',malware:'Malware Protection',web:'Web Protection',ransomware:'Ransomware Protection',exploit:'Exploit Protection',patch:'Software & Updates',vpn:'VPN'};
+  const LN={off:'No protection',normal:'Normal',hardcore:'Hardcore',pentagon:'Pentagon',custom:'Custom'};comp.unshift(['Protection level', S.level&&S.level!=='off', LN[S.level]||'-']);Object.entries(S.modules||{}).forEach(([k,v])=>{if(k!=='realtime')comp.push([MN[k]+' module',v.running&&!v.error,v.error?('error: '+v.error):v.running?'on':v.enabled?'starting':'off - turn on in Protection tab'])});
   $('#components').innerHTML='<table>'+comp.map(c=>'<tr><td>'+(c[1]?icon('i-ok','s-good',''):icon('i-warn','s-warning',''))+' '+esc(c[0])+'</td><td class="muted small">'+esc(c[2])+'</td></tr>').join('')+'</table>';
 }
 async function loadOverview(){
@@ -458,7 +480,9 @@ async function loadSettings(){
    '<div class="h">Signature sources</div>'+
    '<div>YARA Forge</div><div>'+chk('s_yf',sg.yara_forge,'Community YARA rules (core set)')+'</div>'+
    '<div>VirusShare lists</div><div class="row"><input type="number" id="s_vs" value="'+sg.virusshare_lists+'" style="width:80px"><span class="muted small">newest lists (~65k hashes each)</span></div>'+
-   '<div>MalwareBazaar Auth-Key</div><div><input type="text" class="grow" id="s_mb" value="'+esc(sg.malwarebazaar_auth_key)+'" placeholder="free key from auth.abuse.ch" style="width:100%"></div>';
+   '<div>MalwareBazaar Auth-Key<div class="muted small">extended malware feeds</div></div><div><div class="row"><input type="text" id="s_mb" value="'+esc(sg.malwarebazaar_auth_key)+'" placeholder="paste your free abuse.ch Auth-Key" style="flex:1;min-width:260px">'+
+   '<a class="btnlink" href="https://auth.abuse.ch/" target="_blank" rel="noopener">Register / get free key ↗</a><button class="primary" id="btnMbKey" type="button">Verify, save &amp; update now</button></div>'+
+   '<div class="muted small" style="margin-top:6px">'+(sg.malwarebazaar_auth_key?'<span class="s-good">✓ Key set</span> - MalwareBazaar hashes are in your signatures and URLhaus + ThreatFox can be used by Web Protection. ':'1) Click <b>Register</b> and sign in to abuse.ch (GitHub, Google, X or LinkedIn - free). 2) Copy your <b>Auth-Key</b> from the account page. 3) Paste it here and click <b>Verify, save &amp; update now</b>. ')+'It adds the newest malware hashes from MalwareBazaar and enables the URLhaus + ThreatFox web block lists.</div><div id="mbOut" class="small" style="margin-top:4px"></div></div>';
 }
 $('#btnSave').onclick=async()=>{const lines=id=>$(id).value.split('\n').map(s=>s.trim()).filter(Boolean);
   const r=await api('/api/config',{realtime:{enabled:$('#s_rt').checked,process_monitor:$('#s_pm').checked,watch_removable:$('#s_usb').checked,watch_paths:lines('#s_watch'),exclude_paths:lines('#s_excl')},
@@ -468,7 +492,14 @@ $('#btnSave').onclick=async()=>{const lines=id=>$(id).value.split('\n').map(s=>s
     signatures:{yara_forge:$('#s_yf').checked,virusshare_lists:+$('#s_vs').value||0,malwarebazaar_auth_key:$('#s_mb').value.trim()},
     notifications:Object.assign({popups:$('#s_notify').checked},Object.fromEntries(['threats','scans','updates','modules','protection','web','vpn'].map(k=>[k,$('#n_'+k).checked]))),
     ui:{splash_on_startup:$('#s_splash').checked}});
-  toast(r.error?r.error:'Settings saved');loadState()};
+  toast(r.error?'⚠ Settings NOT saved: '+r.error:r._ok===false?'⚠ These settings did not save: '+r._unsaved.join(', '):'✓ Settings saved - applying now');
+  $('#saveMsg').innerHTML=r.error||r._ok===false?'<span class="s-critical">⚠ Not saved</span>':'<span class="s-good">✓ Saved '+new Date().toLocaleTimeString()+'</span>';loadState()};
+$('#settings').addEventListener('click',async e=>{if(e.target.id!=='btnMbKey')return;const key=$('#s_mb').value.trim(),out=$('#mbOut');
+  if(!key){toast('Paste your Auth-Key first - click "Register / get free key" to get one');return}
+  e.target.disabled=true;out.innerHTML='<span class="s-warning">Checking the key with abuse.ch…</span>';
+  const r=await api('/api/mbkey',{key});e.target.disabled=false;
+  if(!r.ok){out.innerHTML='<span class="s-critical">⚠ '+esc(r.error||'key rejected')+'</span>';toast('⚠ abuse.ch did not accept this key');return}
+  out.innerHTML='<span class="s-good">✓ Key valid and saved - downloading MalwareBazaar hashes now'+(r.web?' and refreshing web block lists':'')+'</span>';toast('✓ MalwareBazaar key saved - update started');loadState()});
 $('#btnUpdate').onclick=async()=>{const r=await api('/api/update',{});toast(r.started?'Update started':'An update is already running');
   const t=setInterval(async()=>{const u=await api('/api/update');$('#updLog').textContent=u.running?'Updating… '+(u.log||[]).slice(-1)[0]:(u.error?'Error: '+u.error:'Done');if(!u.running){clearInterval(t);await loadState();loadSettings()}},1500)};
 
@@ -500,17 +531,42 @@ window.addEventListener('resize',()=>{clearTimeout(window._rz);window._rz=setTim
 
 
 /* ---------- protection modules ---------- */
-let MODS=[], MODOPEN={};
-const MODICON={realtime:'⚡',malware:'🛡',web:'🌐',ransomware:'🔒',exploit:'🧱',vpn:'🔑'};
+let MODS=[], MODOPEN={}, DIRTY={}, SAVEST={};
+const MODICON={realtime:'⚡',malware:'🛡',web:'🌐',ransomware:'🔒',exploit:'🧱',patch:'📦',vpn:'🔑'};
+/* ---------- protection levels ---------- */
+let LVL=null;
+const LVLC={off:'#8a8a8a',normal:'#0ca30c',hardcore:'#f08c00',pentagon:'#dc3c3d'}, LVLI={off:'○',normal:'🛡',hardcore:'🔥',pentagon:'🏛'};
+async function loadLevels(){LVL=await api('/api/level');renderLevels()}
+function renderLevels(){if(!LVL)return;const cur=(S&&S.level)||LVL.current;LVL.current=cur;
+  $('#levels').innerHTML=LVL.levels.map(l=>'<button class="lvl'+(cur===l.id?' on':'')+'" data-level="'+l.id+'" style="--lc:'+LVLC[l.id]+'">'+(cur===l.id?'<span class="cur">● ACTIVE</span>':'')+'<div class="t">'+LVLI[l.id]+' '+esc(l.label)+'</div><div class="s">'+esc(l.tagline)+'</div><div class="d">'+esc(l.desc)+'</div></button>').join('');
+  const L=LVL.levels.find(x=>x.id===cur);$('#lvlCur').innerHTML='Current level: <b style="color:'+(L?LVLC[cur]:'var(--series-1)')+'">'+(L?esc(L.label):'Custom')+'</b>'+(L?'':' <span class="muted">(settings changed by hand)</span>')}
+$('#levels').onclick=async e=>{const b=e.target.closest('[data-level]');if(!b)return;const l=LVL.levels.find(x=>x.id===b.dataset.level);
+  if(LVL.current===l.id)return toast(l.label+' is already active');
+  if(l.id==='off'&&!confirm('Turn OFF all protection?\n\n'+l.desc))return;
+  if(l.id==='pentagon'&&!confirm('Switch to Pentagon - maximum lockdown?\n\n'+l.desc))return;
+  $$('#levels .lvl').forEach(x=>x.disabled=true);toast('Switching to '+l.label+'…');
+  const r=await api('/api/level',{level:l.id});
+  if(r.error){toast('Error: '+r.error);renderLevels();return}
+  toast('✓ '+l.label+' applied - '+r.changed.length+' setting(s) changed. Modules are restarting…');
+  S.level=l.id;renderLevels();setTimeout(()=>loadModules(true),1200);setTimeout(()=>loadModules(true),5000);loadState()};
+function saveBadge(id){const s=SAVEST[id];if(DIRTY[id])return '<span class="savest s-warning">● Unsaved changes</span>';if(!s)return '';
+  if(s.s==='saving')return '<span class="savest s-warning">Saving…</span>';
+  if(s.s==='error')return '<span class="savest s-critical" title="'+esc(s.msg)+'">⚠ Not saved</span>';
+  return '<span class="savest s-good">✓ Saved '+new Date(s.t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'})+(s.applying?' · applied':'')+'</span>'}
+function setSaveState(id,s,msg,applying){SAVEST[id]={s,msg,t:Date.now(),applying};const el=$('#savest-'+id);if(el)el.innerHTML=saveBadge(id)}
 async function loadModules(force){
   const a=document.activeElement;
   if(!force && a && $('#modGrid').contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return;   // don't clobber typing
+  if(!force && Object.values(DIRTY).some(Boolean)) return;                                       // or unsaved edits
+  if(!LVL) loadLevels();
   MODS=await api('/api/modules');
   const on=MODS.filter(m=>m.running).length;
   $('#modSummary').textContent=on+' of '+MODS.length+' modules on';
   $$('#modGrid details').forEach(d=>MODOPEN[d.dataset.k]=d.open);
   $('#modGrid').innerHTML=MODS.map(modCard).join('');
   $$('#modGrid details').forEach(d=>{if(MODOPEN[d.dataset.k])d.open=true});
+  const web=MODS.find(m=>m.id==='web');if(web&&web.running)refreshDnsLog();
+  const pm=MODS.find(m=>m.id==='patch');if(pm&&pm.running)refreshPatch();
 }
 function modPill(m){
   if(m.busy) return '<span class="pill busy">'+esc(m.busy)+'…</span>';
@@ -520,8 +576,8 @@ function modPill(m){
   return '<span class="pill">Off</span>';
 }
 function modCard(m){
-  const wide=['web','ransomware','exploit','vpn'].includes(m.id)&&m.running;
-  let h='<div class="card mod'+(wide?' wide':'')+'" id="mod-'+m.id+'"><div class="modhead"><div class="ic">'+(MODICON[m.id]||'•')+'</div><div style="flex:1;min-width:0"><div class="row"><h2>'+esc(m.name)+'</h2>'+modPill(m)+'</div><div class="muted small">'+esc(m.summary)+'</div></div>'+
+  const wide=['web','ransomware','exploit','vpn','patch'].includes(m.id)&&m.running;
+  let h='<div class="card mod'+(wide?' wide':'')+'" id="mod-'+m.id+'"><div class="modhead"><div class="ic">'+(MODICON[m.id]||'•')+'</div><div style="flex:1;min-width:0"><div class="row"><h2>'+esc(m.name)+'</h2>'+modPill(m)+'<span id="savest-'+m.id+'" style="margin-left:auto">'+saveBadge(m.id)+'</span></div><div class="muted small">'+esc(m.summary)+'</div></div>'+
     '<label class="switch" title="Turn '+esc(m.name)+(m.enabled?' off':' on')+'"><input type="checkbox" data-mod="'+m.id+'" '+(m.enabled?'checked':'')+(m.busy?' disabled':'')+'><span></span></label></div>';
   if(m.error) h+='<div class="banner crit" style="margin-top:12px"><svg class="s-critical"><use href="#i-bad"/></svg><div>'+esc(m.error)+'</div></div>';
   if(m.software&&m.software.length) h+='<div class="modsec"><h3>Software</h3>'+m.software.map(s=>'<div class="sw"><span>'+(s.installed?icon('i-ok','s-good',''):icon('i-info','s-info',''))+' '+esc(s.name)+'</span><span class="muted">'+esc(s.detail||(s.installed?'installed':'not installed'))+'</span></div>').join('')+'</div>';
@@ -542,12 +598,19 @@ const MODR={
    if(m.running){
      h+='<div class="modsec">'+kv4([['Dangerous domains',fmt(s.domains)],['Lookups',fmt(s.queries)],['Blocked',fmt(s.blocked)],['DNS',esc((s.transport||'')+' · '+(s.upstream||'').split(' (')[0])]])+'</div>';
      h+='<div class="modsec"><h3>Recently blocked</h3>'+((s.recent||[]).length?'<table><tr><th>When</th><th>Website</th><th>Why</th><th></th></tr>'+s.recent.slice(0,10).map(r=>'<tr><td class="small" style="white-space:nowrap">'+ago(r.t)+'</td><td class="mono">'+esc(r.domain)+'</td><td class="muted small">'+esc(r.source)+'</td><td><button class="link" data-act="web-allow" data-d="'+esc(r.rule)+'">Allow</button></td></tr>').join('')+'</table>':'<div class="muted small">Nothing blocked yet.</div>')+'</div>';
+     if(s.feeds_busy||s.feeds_pending) h+='<div class="modsec"><div class="banner warn"><svg class="s-warning"><use href="#i-warn"/></svg><div>'+(s.feeds_busy?'<b>Updating block lists…</b> The new selection takes effect in a minute; filtering continues with the current list meanwhile.':'<b>Block-list change saved</b> - rebuilding the list in the background.')+'</div></div></div>';
+     h+='<div class="modsec"><div class="row" style="justify-content:space-between"><h3 style="margin:0">DNS log</h3><div class="row">'+
+       sel('dlFilter',[['all','All lookups'],['allowed','Allowed'],['blocked','Blocked'],['error','Errors']],DNSL.filter)+
+       '<input type="text" id="dlQ" placeholder="Search domain…" value="'+esc(DNSL.q)+'" style="width:170px">'+
+       sel('dlDay',[['','Live (last 5,000)']].concat((DNSL.data&&DNSL.data.days||[]).map(d=>[d,d])),DNSL.day)+
+       '<button class="ghost" data-act="dl-export">Export CSV</button><button class="link" data-act="dl-clear">Clear</button></div></div>'+
+       (s.dns_log===false?'<div class="muted small" style="margin-top:8px">DNS logging is off - turn it on under Settings &amp; lists.</div>':'<div id="dnsLog" style="margin-top:10px">'+renderDnsLog()+'</div>')+'</div>';
      h+='<div class="modsec"><h3>Check a website</h3><div class="row"><input type="text" id="webTest" placeholder="example.com" style="min-width:240px"><button class="ghost" data-act="web-test">Check</button><span id="webTestOut" class="small"></span></div></div>';
    }
    h+='<details class="more" data-k="web"><summary>Settings &amp; lists</summary><div class="setgrid" style="margin-top:10px">'+
      '<div>Encrypted DNS provider</div><div>'+sel('webUp',[['quad9','Quad9 - blocks malware (recommended)'],['cloudflare','Cloudflare - malware blocking']],c.upstream)+'</div>'+
      '<div>Block lists</div><div style="display:grid;gap:6px">'+chk('wf_hagezi_tif','HaGeZi Threat Intelligence (malware, phishing, scam)',f.hagezi_tif!==false)+chk('wf_phishing_army','Phishing Army',f.phishing_army!==false)+chk('wf_urlhaus','abuse.ch URLhaus (needs abuse.ch key in Settings)',f.urlhaus!==false)+chk('wf_threatfox','abuse.ch ThreatFox (needs abuse.ch key)',f.threatfox!==false)+chk('wf_ads','Also block ads & trackers',!!f.ads)+'</div>'+
-     '<div>Options</div><div style="display:grid;gap:6px">'+chk('webFb','Keep Quad9 as backup DNS (internet keeps working if the agent stops)',c.fallback_dns!==false)+chk('webDoh','Stop browsers bypassing the filter (turns off browser "secure DNS"; shows as "managed by your organization")',c.block_browser_doh!==false)+chk('webNt','Notify me when a site is blocked',c.notify!==false)+'</div>'+
+     '<div>Options</div><div style="display:grid;gap:6px">'+chk('webFb','Keep Quad9 as backup DNS (internet keeps working if the agent stops)',c.fallback_dns!==false)+chk('webDoh','Stop browsers bypassing the filter (turns off browser "secure DNS"; shows as "managed by your organization")',c.block_browser_doh!==false)+chk('webNt','Notify me when a site is blocked',c.notify!==false)+chk('webLog','Keep a DNS query log (stored only on this PC)',c.dns_log!==false)+'<div class="row small"><span class="muted">Keep log for</span><input type="number" id="webLogDays" min="1" max="90" value="'+(c.dns_log_days||7)+'" style="width:70px"><span class="muted">days</span></div></div>'+
      '<div>Always allow</div><div><textarea id="webAllow" rows="3" placeholder="one domain per line">'+esc((c.allow_domains||[]).join('\n'))+'</textarea></div>'+
      '<div>Always block</div><div><textarea id="webBlock" rows="3" placeholder="one domain per line">'+esc((c.block_domains||[]).join('\n'))+'</textarea></div>'+
      '<div></div><div class="row"><button class="primary" data-act="web-save">Save</button>'+(m.running?'<button class="ghost" data-act="web-feeds">Update block lists now</button>':'')+'</div></div></details>';
@@ -580,6 +643,24 @@ const MODR={
      ((c.allow_programs||[]).length?'<div>Allowed programs</div><div>'+c.allow_programs.map(x=>'<div class="row small"><span class="mono">'+esc(x)+'</span><button class="link" data-act="x-unallow" data-exe="'+esc(x)+'">remove</button></div>').join('')+'</div>':'')+
      '<div></div><div><button class="primary" data-act="x-save2">Save</button></div></div></details>';
    return h},
+ patch(m){const s=m.status||{},c=m.settings||{};let h='';
+   if(m.running){
+     const rk=s.risk||{};
+     h+='<div class="modsec">'+kv4([['Installed programs',fmt(s.apps)],['Updates available',fmt(s.updates_total)],['Vulnerable programs','<span class="'+(s.vulnerable?'s-critical':'s-good')+'">'+fmt(s.vulnerable)+'</span>'+(rk.critical?' <span class="rk critical">'+rk.critical+' critical</span>':'')],['Actively exploited','<span class="'+(s.kev?'s-critical':'s-good')+'">'+fmt(s.kev)+'</span>']])+
+       '<div class="row" style="margin-top:10px"><button class="primary" data-act="patch-check"'+(s.stage?' disabled':'')+'>Check now</button><button class="ghost" data-act="patch-upsec">Update vulnerable programs</button><button class="ghost" data-act="patch-upall">Update everything</button>'+
+       '<span class="muted small">'+(s.stage?'⏳ '+esc(s.stage)+(s.progress&&s.progress[1]?' ('+s.progress[0]+'/'+s.progress[1]+')':''):'Last full check: '+(s.checked?ago(s.checked):'never - first check runs shortly'))+((s.updating||[]).length?' · updating '+s.updating.length+'…':'')+'</span></div>'+
+       (s.winget_error?'<div class="banner warn" style="margin-top:10px"><svg class="s-warning"><use href="#i-warn"/></svg><div>winget: '+esc(s.winget_error)+'</div></div>':'')+'</div>';
+     h+='<div class="modsec"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Programs</h3><div class="row">'+sel('pfF',[['attention','Needs attention'],['all','All programs'],['updates','Has an update'],['vulnerable','Has vulnerabilities'],['ignored','Ignored']],PF.f)+
+       '<input type="text" id="pfQ" placeholder="Search…" value="'+esc(PF.q)+'" style="width:170px"></div></div><div id="patchTbl" style="margin-top:10px">'+renderPatch()+'</div></div>';
+   }
+   h+='<details class="more" data-k="patchset"><summary>Settings</summary><div class="setgrid" style="margin-top:10px">'+
+     '<div>Install updates automatically</div><div>'+sel('paAuto',[['off','No - just tell me'],['security','Only for programs with known vulnerabilities'],['all','Yes - keep every program up to date']],c.auto_update||'off')+'</div>'+
+     '<div>Check every</div><div class="row"><input type="number" id="paEvery" min="1" max="168" value="'+(c.check_every_hours||24)+'" style="width:80px"><span class="muted small">hours</span></div>'+
+     '<div>Options</div><div>'+chk('paNt','Notify me about vulnerable programs and finished updates',c.notify!==false)+'</div>'+
+     '<div>NVD API key <span class="muted small">(optional)</span></div><div><div class="row"><input type="text" id="paKey" value="'+esc(c.nvd_api_key||'')+'" placeholder="makes vulnerability checks ~8x faster" style="flex:1;min-width:240px"><a class="btnlink" href="https://nvd.nist.gov/developers/request-an-api-key" target="_blank" rel="noopener">Get free key ↗</a></div></div>'+
+     ((c.ignore||[]).length?'<div>Ignored programs</div><div>'+c.ignore.map(x=>'<div class="row small"><span>'+esc(x)+'</span><button class="link" data-act="patch-unignore" data-n="'+esc(x)+'">remove</button></div>').join('')+'</div>':'')+
+     '<div></div><div><button class="primary" data-act="patch-save">Save</button></div></div></details>';
+   return h},
  vpn(m){const s=m.status||{},c=m.settings||{};let h='';
    if(m.running){
      const st=s.stats||{};
@@ -592,13 +673,55 @@ const MODR={
    return h},
 };
 async function modAct(id,name,args){const r=await api('/api/modules/'+id+'/action',{name,args:args||{}});if(r.error)toast('Error: '+r.error);return r}
-async function modSave(id,vals){const r=await api('/api/modules/'+id+'/settings',vals);toast(r.error?'Error: '+r.error:'Saved');loadModules(true)}
+async function modSave(id,vals){setSaveState(id,'saving');let r;try{r=await api('/api/modules/'+id+'/settings',vals)}catch(e){r={error:'agent not reachable'}}
+  const nm=(MODS.find(m=>m.id===id)||{name:id}).name;DIRTY[id]=false;
+  if(r.error){setSaveState(id,'error',r.error);toast('⚠ '+nm+': settings NOT saved - '+r.error)}
+  else if(r.saved_ok===false){setSaveState(id,'error','not saved: '+r.unsaved.join(', '));toast('⚠ '+nm+': these settings did not save: '+r.unsaved.join(', '))}
+  else{setSaveState(id,'saved','',r.applying);toast('✓ '+nm+' settings saved'+(r.applying?' and applied':''))}
+  loadModules(true);return r}
+/* ---------- DNS log ---------- */
+const DNSL={filter:'all',q:'',day:'',data:null,t:0,busy:false};
+async function refreshDnsLog(force){if(DNSL.busy||(!force&&Date.now()-DNSL.t<2500))return;DNSL.busy=true;
+  try{const r=await api('/api/modules/web/action',{name:'dns_log',args:{filter:DNSL.filter,q:DNSL.q,day:DNSL.day,limit:400}});if(!r.error){DNSL.data=r;DNSL.t=Date.now();const el=$('#dnsLog');if(el)el.innerHTML=renderDnsLog()}}finally{DNSL.busy=false}}
+function renderDnsLog(){const d=DNSL.data;if(!d)return '<div class="muted small">Loading…</div>';const c=d.counts||{};
+  const tm=t=>new Date(t*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  const top=(arr,cls)=>arr.length?'<table>'+arr.map(([k,v])=>'<tr><td class="mono small ellipsis" style="max-width:170px">'+esc(k)+'</td><td class="num small '+cls+'">'+fmt(v)+'</td></tr>').join('')+'</table>':'<div class="muted small">none</div>';
+  return '<div class="muted small" style="margin-bottom:8px">'+fmt(d.total)+' lookups · <span class="s-good">'+fmt(c.allowed||0)+' allowed</span> · <span class="s-critical">'+fmt(c.blocked||0)+' blocked</span>'+(c.error?' · <span class="s-warning">'+fmt(c.error)+' errors</span>':'')+(d.rows.length<d.total?' · showing '+fmt(d.rows.length)+' matching':'')+'</div>'+
+   '<div class="split"><div class="scroll">'+(d.rows.length?'<table><tr><th>Time</th><th>Domain</th><th>Type</th><th>Result</th><th>Why</th><th class="num">ms</th><th></th></tr>'+d.rows.map(r=>'<tr><td class="small" style="white-space:nowrap">'+(DNSL.day?'':'')+tm(r.t)+'</td><td class="mono small" style="overflow-wrap:anywhere">'+esc(r.d)+'</td><td class="small muted">'+esc(r.q)+'</td><td><span class="rk '+r.r+'">'+r.r+'</span>'+(r.nx?' <span class="muted small">no such name</span>':'')+'</td><td class="small muted">'+esc(r.src||'')+'</td><td class="num small">'+(r.ms??'')+'</td><td style="white-space:nowrap">'+(r.r==='blocked'?'<button class="link" data-act="web-allow" data-d="'+esc(r.rule||r.d)+'">Allow</button>':'<button class="link" data-act="dl-block" data-d="'+esc(r.d)+'">Block</button>')+'</td></tr>').join('')+'</table>':'<div class="empty">No lookups match.</div>')+'</div>'+
+   '<div><h3>Top domains</h3>'+top(d.top||[],'')+'<h3 style="margin-top:12px">Top blocked</h3>'+top(d.top_blocked||[],'s-critical')+'</div></div>'}
+/* ---------- software & updates ---------- */
+const PF={f:'attention',q:''};let PATCH={rows:[],t:0,busy:false},PCVE={};
+async function refreshPatch(force){if(PATCH.busy||(!force&&Date.now()-PATCH.t<8000))return;PATCH.busy=true;
+  try{const r=await api('/api/modules/patch/action',{name:'list',args:{}});if(!r.error){PATCH.rows=r.rows;PATCH.t=Date.now();const el=$('#patchTbl');if(el)el.innerHTML=renderPatch()}}finally{PATCH.busy=false}}
+const RO={critical:4,high:3,medium:2,low:1,none:0};
+function renderPatch(){if(!PATCH.t)return '<div class="muted small">Loading…</div>';const q=PF.q.toLowerCase();
+  let rows=PATCH.rows.filter(r=>(PF.f==='ignored'?r.ignored:!r.ignored||PF.f==='all')&&(PF.f!=='updates'||r.winget_id)&&(PF.f!=='vulnerable'||r.cve_count)&&(PF.f!=='attention'||r.winget_id||r.cve_count)&&(!q||(r.name+' '+(r.publisher||'')).toLowerCase().includes(q)));
+  rows.sort((a,b)=>(RO[b.risk]-RO[a.risk])||(b.kev-a.kev)||(!!b.winget_id-!!a.winget_id)||a.name.localeCompare(b.name));
+  if(!rows.length)return '<div class="empty">'+(PF.f==='attention'?'✓ Nothing needs attention - all checked programs are up to date with no known vulnerabilities.':'No programs match.')+'</div>';
+  return '<div class="scroll"><table><tr><th>Program</th><th>Installed</th><th>Update</th><th>Risk</th><th></th></tr>'+rows.slice(0,300).map(r=>{const j=r.job||{};
+   let h='<tr><td><b>'+esc(r.name)+'</b><div class="muted small">'+esc(r.publisher||'')+'</div></td><td class="mono small">'+esc(r.version)+'</td><td class="mono small">'+(r.update?'<span class="s-good">'+esc(r.update)+'</span>':'<span class="muted">-</span>')+'</td>'+
+    '<td style="white-space:nowrap"><span class="rk '+r.risk+'">'+(r.risk==='none'?(r.cpe?'no known CVEs':'not checked'):r.risk)+'</span>'+(r.kev?'<span class="kev" title="On CISA\'s Known Exploited Vulnerabilities list - attackers are using it">EXPLOITED</span>':'')+(r.cve_count?'<div class="small muted">'+r.cve_count+' CVE'+(r.cve_count>1?'s':'')+' · max '+r.max_score.toFixed(1)+'</div>':'')+'</td>'+
+    '<td style="white-space:nowrap">'+(r.winget_id?(j.state==='updating'?'<span class="s-warning small">Updating…</span>':'<button class="'+(RO[r.risk]>=3?'primary':'ghost')+'" data-act="patch-up" data-id="'+esc(r.winget_id)+'" data-n="'+esc(r.name)+'">Update</button>'+(j.state==='failed'?' <span class="s-critical small" title="'+esc(j.output||'')+'">failed</span>':j.state==='done'?' <span class="s-good small">✓ updated</span>':'')):'')+
+    (r.cve_count?' <button class="link" data-act="patch-cves" data-n="'+esc(r.name)+'">CVEs</button>':'')+' <button class="link" data-act="'+(r.ignored?'patch-unignore':'patch-ignore')+'" data-n="'+esc(r.name)+'">'+(r.ignored?'Unignore':'Ignore')+'</button></td></tr>';
+   if(PCVE[r.name])h+='<tr><td colspan="5" style="background:var(--surface-2)">'+(PCVE[r.name].cves||[]).map(c=>'<div style="padding:4px 0;border-bottom:1px solid var(--grid)"><a href="https://nvd.nist.gov/vuln/detail/'+esc(c.id)+'" target="_blank" rel="noopener" class="mono">'+esc(c.id)+'</a> <span class="rk '+(c.kev?'critical':c.score>=9?'critical':c.score>=7?'high':c.score>=4?'medium':'low')+'">'+c.score.toFixed(1)+'</span>'+(c.kev?'<span class="kev">EXPLOITED</span>':'')+' <span class="muted small">'+esc(c.published)+'</span><div class="small muted">'+esc(c.summary)+'</div></div>').join('')+'<div class="small muted" style="margin-top:4px">Matched as <span class="mono">'+esc(PCVE[r.name].cpe||'')+'</span> in the NIST NVD</div></td></tr>';
+   return h}).join('')+'</table></div>'+(rows.length>300?'<div class="muted small">Showing 300 of '+rows.length+'</div>':'')}
 const lines=id=>$(id).value.split(/[\n,]+/).map(x=>x.trim()).filter(Boolean);
 $('#modGrid').addEventListener('change',async e=>{
   const t=e.target;
   if(t.dataset.mod){t.disabled=true;await api('/api/modules/'+t.dataset.mod+'/enable',{on:t.checked});toast((t.checked?'Turning on ':'Turning off ')+MODS.find(m=>m.id===t.dataset.mod).name+'…');setTimeout(()=>loadModules(true),800);return}
-  if(t.dataset.act==='vpn-auto'){await modSave('vpn',{auto_connect:t.dataset.n})}
+  if(t.dataset.act==='vpn-auto'){await modSave('vpn',{auto_connect:t.dataset.n});return}
+  if(t.id==='dlFilter'||t.id==='dlDay'){DNSL[t.id==='dlFilter'?'filter':'day']=t.value;DNSL.t=0;refreshDnsLog(true);return}
+  if(t.id==='pfF'){PF.f=t.value;const el=$('#patchTbl');if(el)el.innerHTML=renderPatch();return}
+  // settings: checkboxes and drop-downs save immediately; text fields save with the Save button
+  const card=t.closest('.card.mod');if(!card)return;const id=card.id.slice(4);
+  const box=t.closest('details.more')||t.closest('.modsec');const btn=box&&box.querySelector('button.primary[data-act$="save"],button.primary[data-act="x-save2"]');
+  if(btn&&(t.type==='checkbox'||t.tagName==='SELECT')){btn.click()}
+  else if(btn){DIRTY[id]=true;setSaveState(id,'dirty')}
 });
+$('#modGrid').addEventListener('input',e=>{const t=e.target;
+  if(t.id==='dlQ'){DNSL.q=t.value;clearTimeout(DNSL.h);DNSL.h=setTimeout(()=>{DNSL.t=0;refreshDnsLog(true)},300);return}
+  if(t.id==='pfQ'){PF.q=t.value;const el=$('#patchTbl');if(el)el.innerHTML=renderPatch();return}
+  const card=t.closest('.card.mod');if(card&&/TEXTAREA|INPUT/.test(t.tagName)&&t.type!=='checkbox'&&t.closest('details.more')){const id=card.id.slice(4);if(!DIRTY[id]){DIRTY[id]=true;setSaveState(id,'dirty')}}});
 $('#modGrid').addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b||b.tagName==='INPUT')return;const a=b.dataset.act;
   if(a==='rt-pause'){await api('/api/realtime',{pause:15});toast('Real-time protection paused for 15 minutes')}
@@ -608,7 +731,19 @@ $('#modGrid').addEventListener('click',async e=>{
   else if(a==='web-allow'){if(!confirm('Always allow '+b.dataset.d+'?'))return;await modAct('web','allow',{domain:b.dataset.d});toast('Allowed '+b.dataset.d)}
   else if(a==='web-feeds'){await modAct('web','update_feeds');toast('Updating block lists in the background…')}
   else if(a==='web-save'){const feeds={};['hagezi_tif','phishing_army','urlhaus','threatfox','ads'].forEach(k=>feeds[k]=$('#wf_'+k).checked);
-    await modSave('web',{upstream:$('#webUp').value,feeds,fallback_dns:$('#webFb').checked,block_browser_doh:$('#webDoh').checked,notify:$('#webNt').checked,allow_domains:lines('#webAllow'),block_domains:lines('#webBlock')});return}
+    await modSave('web',{upstream:$('#webUp').value,feeds,fallback_dns:$('#webFb').checked,block_browser_doh:$('#webDoh').checked,notify:$('#webNt').checked,dns_log:$('#webLog').checked,dns_log_days:+$('#webLogDays').value||7,allow_domains:lines('#webAllow'),block_domains:lines('#webBlock')});return}
+  else if(a==='dl-block'){if(!confirm('Always block '+b.dataset.d+'?'))return;const r=await modAct('web','block',{domain:b.dataset.d});if(!r.error)toast('✓ Blocked '+b.dataset.d);DNSL.t=0}
+  else if(a==='dl-clear'){if(!confirm('Delete the whole DNS log?'))return;await modAct('web','dns_log_clear');DNSL.t=0;toast('✓ DNS log cleared')}
+  else if(a==='dl-export'){const r=await modAct('web','dns_log',{filter:DNSL.filter,q:DNSL.q,day:DNSL.day,limit:5000});if(r.error)return;
+    const csv='time,domain,type,result,rule,source,ms\n'+r.rows.map(x=>[new Date(x.t*1000).toISOString(),x.d,x.q,x.r,x.rule||'',x.src||'',x.ms].map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');
+    const u=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));const l=document.createElement('a');l.href=u;l.download='nav-dns-log-'+(DNSL.day||'live')+'.csv';l.click();setTimeout(()=>URL.revokeObjectURL(u),2000);toast('✓ Exported '+r.rows.length+' lookups');return}
+  else if(a==='patch-check'){const r=await modAct('patch','check');toast(r.ok?'Checking programs, updates and vulnerabilities in the background…':(r.error||'busy'))}
+  else if(a==='patch-up'){const r=await modAct('patch','update',{id:b.dataset.id,name:b.dataset.n});toast(r.ok?'Updating '+b.dataset.n+'… you will get a notification when it is done':'⚠ '+(r.error||'could not start'));PATCH.t=0}
+  else if(a==='patch-upall'||a==='patch-upsec'){const sec=a==='patch-upsec';if(!confirm(sec?'Install updates for all programs with known vulnerabilities?':'Install ALL available updates? Programs being updated may close.'))return;
+    const r=await modAct('patch','update_all',{security_only:sec});toast(r.error?'⚠ '+r.error:(r.count?'Updating '+r.count+' program(s) one by one…':'Nothing to update'));PATCH.t=0}
+  else if(a==='patch-cves'){const n=b.dataset.n;if(PCVE[n]){delete PCVE[n]}else{const r=await modAct('patch','cves',{name:n});if(!r.error)PCVE[n]=r}const el=$('#patchTbl');if(el)el.innerHTML=renderPatch();return}
+  else if(a==='patch-ignore'||a==='patch-unignore'){await modAct('patch',a.slice(6),{name:b.dataset.n});toast('✓ '+(a==='patch-ignore'?'Ignoring ':'No longer ignoring ')+b.dataset.n);PATCH.t=0}
+  else if(a==='patch-save'){await modSave('patch',{auto_update:$('#paAuto').value,check_every_hours:+$('#paEvery').value||24,notify:$('#paNt').checked,nvd_api_key:$('#paKey').value.trim()});return}
   else if(a==='rw-kill'||a==='rw-resume'||a==='rw-trust'){await modAct('ransomware',a.slice(3),{pid:+b.dataset.pid});toast('Done')}
   else if(a==='rw-snap'){toast('Creating snapshot - this can take a minute…');const r=await modAct('ransomware','snapshot');if(!r.error)toast('Snapshot created')}
   else if(a==='rw-list'){const r=await modAct('ransomware','snapshots');if(r.error)return;$('#rwSnaps').innerHTML=r.snapshots.length?'<table><tr><th>Created</th><th>Drive</th><th></th><th></th></tr>'+r.snapshots.map(s=>'<tr><td>'+esc(new Date(s.created).toLocaleString())+'</td><td>'+esc(s.drive||'')+'</td><td class="muted small">'+(s.ours?'nAV':'Windows')+'</td><td><button class="link" data-act="rw-browse" data-id="'+esc(s.id)+'">Browse files</button></td></tr>').join('')+'</table>':'<div class="muted small">No snapshots on this PC yet.</div>';return}

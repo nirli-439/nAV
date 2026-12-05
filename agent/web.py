@@ -16,6 +16,36 @@ log = logging.getLogger("web")
 INDEX = config.ROOT / "gui" / "index.html"
 
 
+def check_mb_key(agent, key):
+    """Verify an abuse.ch Auth-Key against the MalwareBazaar API, then save it and refresh feeds."""
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+    if not key or len(key) > 200:
+        return {"ok": False, "error": "empty key"}
+    req = urllib.request.Request("https://mb-api.abuse.ch/api/v1/",
+                                 data=urllib.parse.urlencode({"query": "get_recent", "selector": "time"}).encode(),
+                                 headers={"Auth-Key": key, "User-Agent": "nAV"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            st = json.loads(r.read().decode("utf-8", "replace")).get("query_status", "")
+    except urllib.error.HTTPError as e:
+        st = "http %d" % e.code
+    except Exception as e:
+        return {"ok": False, "error": "could not reach abuse.ch: %s" % e}
+    if st not in ("ok", "no_results"):
+        return {"ok": False, "error": "abuse.ch rejected the key (%s)" % st}
+    cfg = config.load()
+    cfg["signatures"]["malwarebazaar_auth_key"] = key
+    config.save(cfg)
+    store.add_event("info", "info", "MalwareBazaar Auth-Key saved", "", "user")
+    agent.jobs.run_update()
+    web = agent.modules.mods.get("web")
+    if web and web.running:
+        threading.Thread(target=web._bg_update, daemon=True).start()
+    return {"ok": True, "web": bool(web and web.running)}
+
+
 def make_handler(agent):
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -74,6 +104,9 @@ def make_handler(agent):
                 self.js(store.counters(int(q.get("days", 30))))
             elif path == "/api/update":
                 self.js(agent.jobs.update_state)
+            elif path == "/api/level":
+                import levels
+                self.js(levels.describe())
             elif path == "/api/modules":
                 self.js(agent.modules.list())
             elif path == "/api/notifications":
@@ -165,8 +198,17 @@ def make_handler(agent):
                         if isinstance(vals, dict) and section in cfg:
                             cfg[section].update(vals)
                     config.save(cfg)
-                    agent.apply_config()
-                    self.js(config.load())
+                    saved = config.load()
+                    bad = [s + "." + k for s, vals in b.items() if isinstance(vals, dict) and s in saved
+                           for k, v in vals.items() if saved[s].get(k) != v]
+                    agent.apply_config_async()          # restarting watchers can take a while
+                    store.add_event("info", "info", "Settings changed", ", ".join(sorted(b)), "user")
+                    self.js(dict(saved, _ok=not bad, _unsaved=bad))
+                elif path == "/api/mbkey":
+                    self.js(check_mb_key(agent, (b.get("key") or "").strip()))
+                elif path == "/api/level":
+                    import levels
+                    self.js(levels.apply(agent, b.get("level", "")))
                 elif path == "/api/reveal":
                     p = b.get("path", "")
                     target = p if os.path.exists(p) else os.path.dirname(p)

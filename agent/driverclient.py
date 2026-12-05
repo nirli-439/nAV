@@ -98,7 +98,7 @@ class DriverClient:
         if not path:
             return ALLOW
         n = os.path.normcase(path)
-        if n.startswith(SKIP_PREFIXES) or not self.rt.active:
+        if n.startswith(SKIP_PREFIXES) or not self.rt.active or actions.path_excluded(path):
             return ALLOW
         try:
             st = os.stat(path)
@@ -120,8 +120,11 @@ class DriverClient:
 
     def _decide(self, path, key, r, pid):
         v = ALLOW
-        if r.get("ok") and r["result"]["found"] and r["result"].get("scanner_id") != "heuristic" \
-                and not actions.is_allowed(path):
+        res = r.get("result") or {}
+        hmin = float(config.load()["actions"].get("block_heuristic_exec_score") or 0) if res.get("found") else 0
+        bad = res.get("found") and (res.get("scanner_id") != "heuristic" or
+                                    (hmin > 0 and float(res.get("heuristic_score") or 0) >= hmin))
+        if r.get("ok") and bad and not actions.is_allowed(path, res):
             v = BLOCK
             self.stats["blocked"] += 1
             threading.Thread(target=actions.handle, args=(path, r["result"], "driver"), daemon=True).start()

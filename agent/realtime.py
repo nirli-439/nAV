@@ -137,7 +137,7 @@ class RealTime:
         parts = {p.lower() for p in n.split(os.sep)}
         if parts & self.excl_names:
             return True
-        return os.path.splitext(n)[1] in SKIP_EXT
+        return os.path.splitext(n)[1] in SKIP_EXT or actions.path_excluded(path)
 
     def on_event(self, path):
         self.stats["events"] += 1

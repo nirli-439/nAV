@@ -50,6 +50,8 @@ FEEDS = {
             "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/pro-onlydomains.txt"},
 }
 FEED_ORDER = list(FEEDS)
+QTYPES = {1: "A", 2: "NS", 5: "CNAME", 6: "SOA", 12: "PTR", 15: "MX", 16: "TXT", 28: "AAAA", 33: "SRV",
+          64: "SVCB", 65: "HTTPS", 255: "ANY"}
 BROWSER_POLICIES = [
     (r"SOFTWARE\Policies\Google\Chrome", "DnsOverHttpsMode", winreg.REG_SZ, "off"),
     (r"SOFTWARE\Policies\Microsoft\Edge", "DnsOverHttpsMode", winreg.REG_SZ, "off"),
@@ -290,6 +292,12 @@ class WebProtection(Module):
         self.last_notify = {}
         self.feed_info = {}
         self.applied = []
+        self.built_feeds = None          # feed ids the loaded blocklist was built from
+        self.feeds_busy = ""
+        self.qlog = collections.deque(maxlen=5000)       # DNS query log (memory, newest first)
+        self.qlog_q = queue.Queue(20000)                   # -> daily JSONL files
+        self.qlog_dir = self.dir / "dnslog"
+        threading.Thread(target=self._qlog_writer, daemon=True, name="dns-log").start()
 
     # ---- feeds
     def feed_urls(self):
@@ -308,7 +316,17 @@ class WebProtection(Module):
                 out.append((i, fid, f["url"]))
         return out
 
+    def enabled_feeds(self):
+        return tuple(fid for _, fid, _ in self.feed_urls())
+
     def update_feeds(self, force=False):
+        self.feeds_busy = "updating block lists"
+        try:
+            return self._update_feeds(force)
+        finally:
+            self.feeds_busy = ""
+
+    def _update_feeds(self, force=False):
         fdir = self.dir / "feeds"
         fdir.mkdir(exist_ok=True)
         per_feed, info = [], {}
@@ -330,8 +348,11 @@ class WebProtection(Module):
                     info[fid].update(domains=len(names), updated=path.stat().st_mtime)
         ds = DomainSet.build(per_feed)
         ds.save(self.dir / "blocklist.bin")
-        (self.dir / "feeds.json").write_text(json.dumps(info))
-        self.blocklist, self.feed_info = ds, info
+        enabled = self.enabled_feeds()
+        (self.dir / "feeds.json").write_text(json.dumps(dict(info, _enabled=list(enabled))))
+        self.blocklist, self.feed_info, self.built_feeds = ds, info, enabled
+        if self.running:
+            self.event("web", "info", "Block lists updated - %s domains blocked" % format(len(ds), ","))
         log.info("web blocklist: %d domains", len(ds))
         return info
 
@@ -374,8 +395,14 @@ class WebProtection(Module):
             self.feed_info = json.loads((self.dir / "feeds.json").read_text())
         except Exception:
             self.feed_info = {}
-        if p.exists() and time.time() - p.stat().st_mtime < 12 * 3600:
+        built = tuple(self.feed_info.pop("_enabled", ()) or ())
+        same = set(built) == set(self.enabled_feeds())
+        if p.exists() and same and time.time() - p.stat().st_mtime < 12 * 3600:
             self.blocklist = DomainSet.load(p)
+            self.built_feeds = built
+        elif p.exists() and self.running:
+            # feed selection changed while running: keep filtering with the old list, rebuild in background
+            threading.Thread(target=self._bg_update, daemon=True, name="web-feeds-now").start()
         else:
             try:
                 self.update_feeds()
@@ -383,6 +410,14 @@ class WebProtection(Module):
                 log.exception("feed update")
                 if p.exists():
                     self.blocklist = DomainSet.load(p)
+
+    def _bg_update(self):
+        if self.feeds_busy:
+            return
+        try:
+            self.update_feeds()
+        except Exception:
+            log.exception("feed update")
 
     def _feed_loop(self):
         while not self.stop_ev.wait(1800):
@@ -419,18 +454,116 @@ class WebProtection(Module):
 
     def resolve(self, q):
         self.stats["queries"] += 1
+        t0 = time.time()
         pq = parse_question(q)
+        name, qtype = (pq[0], pq[1]) if pq else ("", 0)
         if pq:
-            name, qtype, qend = pq
             hit = self.check(name)
             if hit:
                 self._blocked(name, hit)
-                return block_reply(q, qtype, qend)
+                self._log(t0, name, qtype, "blocked", hit[0], hit[1])
+                return block_reply(q, qtype, pq[2])
         try:
-            return self.up.query(q)
+            r = self.up.query(q)
+            if pq:
+                self._log(t0, name, qtype, "allowed", "", "", r)
+            return r
         except OSError:
             self.stats["errors"] += 1
+            if pq:
+                self._log(t0, name, qtype, "error", "", "upstream unreachable")
             return servfail(q)
+
+    # ---- DNS query log
+    def _log(self, t0, name, qtype, result, rule, source, reply=None):
+        if not self.log_on:
+            return
+        rcode = (reply[3] & 0x0F) if reply and len(reply) > 3 else 0
+        e = {"t": round(t0, 3), "d": name, "q": QTYPES.get(qtype, str(qtype)), "r": result,
+             "ms": round((time.time() - t0) * 1000, 1)}
+        if rule:
+            e["rule"] = rule
+        if source:
+            e["src"] = source
+        if rcode == 3:
+            e["nx"] = 1                     # name does not exist
+        self.qlog.appendleft(e)
+        try:
+            self.qlog_q.put_nowait(e)
+        except queue.Full:
+            pass
+
+    @property
+    def log_on(self):
+        return getattr(self, "_log_on", True)
+
+    def _qlog_writer(self):
+        f, day = None, ""
+        last_prune = 0
+        while True:
+            e = self.qlog_q.get()
+            try:
+                d = time.strftime("%Y-%m-%d", time.localtime(e["t"]))
+                if d != day:
+                    if f:
+                        f.close()
+                    self.qlog_dir.mkdir(exist_ok=True)
+                    f, day = open(self.qlog_dir / (d + ".jsonl"), "a", encoding="utf-8"), d
+                f.write(json.dumps(e, separators=(",", ":")) + "\n")
+                if self.qlog_q.empty():
+                    f.flush()
+                if time.time() - last_prune > 3600:
+                    last_prune = time.time()
+                    self._prune_logs()
+            except Exception:
+                log.exception("dns log write")
+
+    def _prune_logs(self):
+        keep = int(self.cfg().get("dns_log_days", 7) or 7)
+        cutoff = time.strftime("%Y-%m-%d", time.localtime(time.time() - keep * 86400))
+        for p in self.qlog_dir.glob("*.jsonl"):
+            if p.stem < cutoff:
+                try:
+                    p.unlink()
+                except OSError:
+                    pass
+
+    def log_days(self):
+        return sorted((p.stem for p in self.qlog_dir.glob("*.jsonl")), reverse=True) if self.qlog_dir.exists() else []
+
+    def query_log(self, args):
+        day = args.get("day") or ""
+        flt = args.get("filter", "all")
+        needle = (args.get("q") or "").strip().lower()
+        limit = min(int(args.get("limit", 300)), 5000)
+        if day:
+            rows = []
+            p = self.qlog_dir / (os.path.basename(day) + ".jsonl")
+            if p.exists():
+                with open(p, encoding="utf-8", errors="replace") as f:
+                    for line in f:
+                        try:
+                            rows.append(json.loads(line))
+                        except ValueError:
+                            pass
+            rows.reverse()
+        else:
+            rows = list(self.qlog)
+        top, topb, counts = collections.Counter(), collections.Counter(), collections.Counter()
+        out = []
+        for e in rows:
+            counts[e["r"]] += 1
+            base = ".".join(e["d"].split(".")[-2:])
+            (topb if e["r"] == "blocked" else top)[base] += 1
+            if flt != "all" and e["r"] != flt:
+                continue
+            if needle and needle not in e["d"]:
+                continue
+            if len(out) < limit:
+                out.append(e)
+        return {"rows": out, "total": len(rows), "counts": dict(counts), "top": top.most_common(12),
+                "top_blocked": topb.most_common(12), "days": self.log_days(), "day": day,
+                "enabled": self.log_on}
 
     def _blocked(self, name, hit):
         self.stats["blocked"] += 1
@@ -602,6 +735,7 @@ class WebProtection(Module):
     # ---- lifecycle
     def start(self):
         self.stop_ev.clear()
+        self._log_on = bool(self.cfg().get("dns_log", True))
         self._load_lists()
         up = UPSTREAMS.get(self.cfg().get("upstream"), UPSTREAMS["quad9"])
         self.up = Upstream(up["ips"], up["host"])
@@ -647,6 +781,7 @@ class WebProtection(Module):
         self._policies(False)
 
     def on_settings(self):
+        self._log_on = bool(self.cfg().get("dns_log", True))
         self._load_lists()
         up = UPSTREAMS.get(self.cfg().get("upstream"), UPSTREAMS["quad9"])
         if self.up and self.up.host != up["host"]:
@@ -661,11 +796,23 @@ class WebProtection(Module):
                 "blocked": self.stats["blocked"], "errors": self.stats["errors"],
                 "upstream": up["label"], "transport": self.up.mode if self.up else "",
                 "adapters": self.applied, "recent": list(self.recent)[:25],
-                "top": self.top.most_common(10), "feeds": self.feed_info}
+                "top": self.top.most_common(10), "feeds": self.feed_info, "feeds_busy": self.feeds_busy,
+                "feeds_pending": self.built_feeds is not None and set(self.built_feeds) != set(self.enabled_feeds()),
+                "dns_log": self.log_on, "log_size": len(self.qlog)}
 
     def action(self, name, args):
         if name == "update_feeds":
             threading.Thread(target=self.update_feeds, kwargs={"force": True}, daemon=True).start()
+            return {"ok": True}
+        if name == "dns_log":
+            return self.query_log(args)
+        if name == "dns_log_clear":
+            self.qlog.clear()
+            for p in self.log_days():
+                try:
+                    (self.qlog_dir / (p + ".jsonl")).unlink()
+                except OSError:
+                    pass
             return {"ok": True}
         if name == "test":
             d = norm_domain(args.get("domain", ""))

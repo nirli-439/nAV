@@ -54,13 +54,15 @@ import store  # noqa: E402
 import updater  # noqa: E402
 import web  # noqa: E402
 import modules  # noqa: E402
+import levels  # noqa: E402
 from modules.core import MalwareModule, RealTimeModule  # noqa: E402
 from modules.exploit import ExploitProtection  # noqa: E402
 from modules.ransomware import RansomwareProtection  # noqa: E402
 from modules.vpn import VPN  # noqa: E402
 from modules.webprot import WebProtection  # noqa: E402
+from modules.patch import PatchManagement  # noqa: E402
 
-MODULES = [RealTimeModule, MalwareModule, WebProtection, RansomwareProtection, ExploitProtection, VPN]
+MODULES = [RealTimeModule, MalwareModule, WebProtection, RansomwareProtection, ExploitProtection, PatchManagement, VPN]
 
 
 def is_admin():
@@ -121,6 +123,9 @@ class Agent:
             self.driver.cache.clear()
         self.rt.recent.clear()
 
+    def apply_config_async(self):
+        threading.Thread(target=self._safe, args=(self.apply_config,), daemon=True, name="apply-config").start()
+
     def apply_config(self):
         self.rt.reload_config()
         if self.rt.enabled:
@@ -147,7 +152,7 @@ class Agent:
         up = updater.read_status() or {}
         today = store.counters(1).get(time.strftime("%Y-%m-%d"), {})
         return {
-            "version": "0.4.0", "admin": self.admin, "uptime": time.time() - self.started,
+            "version": "0.5.0", "admin": self.admin, "uptime": time.time() - self.started,
             "realtime": {"enabled": self.rt.enabled, "active": self.rt.active,
                          "paused_until": self.rt.paused_until, "watching": sorted(p for p, w in self.rt.watchers.items() if w.is_alive()),
                          "watch_failed": sorted(p for p, w in self.rt.watchers.items() if not w.is_alive()),
@@ -164,6 +169,7 @@ class Agent:
             "driver": self.state_driver(),
             "modules": self.modules.summary(),
             "notifications_unread": store.unread_notifications(),
+            "level": levels.detect(),
         }
 
     def _status_loop(self):

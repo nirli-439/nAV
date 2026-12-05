@@ -58,6 +58,7 @@ DEFAULTS = {
         "auto_quarantine": True,          # signature / YARA / hash matches
         "kill_process": True,             # terminate processes running a detected file
         "quarantine_heuristic_min_score": 0,   # 0 = never auto-quarantine heuristic-only hits
+        "block_heuristic_exec_score": 0,       # driver: also block heuristic hits >= this before they run (0 = off)
         "notify": True,
     },
     "scan": {"heuristic_level": 2, "archives": True, "packed": True, "max_file_mb": 200},
@@ -79,6 +80,14 @@ DEFAULTS = {
         "malwarebazaar_auth_key": "",     # free key from https://auth.abuse.ch/
     },
     "trusted_signers": ["Microsoft Corporation", "Microsoft Windows", "Python Software Foundation"],
+    # apply to every scanner (real-time, process monitor, driver, scheduled/manual scans)
+    "exclusions": {
+        "trusted_paths": [],              # folders whose files are always trusted (your own apps)
+        "skip_patterns": [                # never scanned (wildcards, matched on the full path)
+            "*\\PSReadLine\\*_history.txt",   # PowerShell command history: plain text, changes constantly
+        ],
+        "ignore_foreign_platform_rules": True,   # Linux/macOS YARA rules only count on ELF/Mach-O/scripts
+    },
     "web": {"port": 8765},
     # pop-up alerts per category (everything is also kept in the dashboard's notification list)
     "notifications": {"popups": True, "threats": True, "scans": True, "updates": True, "modules": True,
@@ -88,7 +97,7 @@ DEFAULTS = {
     "modules": {
         "malware": {"enabled": True},
         "web": {"enabled": False, "upstream": "quad9", "fallback_dns": True, "block_browser_doh": True,
-                "notify": True, "allow_domains": [], "block_domains": [],
+                "notify": True, "allow_domains": [], "block_domains": [], "dns_log": True, "dns_log_days": 7,
                 "feeds": {"hagezi_tif": True, "phishing_army": True, "urlhaus": True, "threatfox": True,
                           "ads": False}},
         "ransomware": {"enabled": False, "folders": [], "canaries": True, "burst_threshold": 10,
@@ -98,6 +107,8 @@ DEFAULTS = {
         "exploit": {"enabled": False, "rules": {}, "harden_apps": True, "driver_blocklist": True,
                     "allow_programs": []},
         "vpn": {"enabled": True, "auto_connect": "", "use_web_dns": True},
+        "patch": {"enabled": True, "auto_update": "off", "check_every_hours": 24, "notify": True,
+                  "nvd_api_key": "", "ignore": []},
     },
 }
 
