@@ -1,9 +1,12 @@
 """System-tray icon + notifications (pystray)."""
 import logging
+import os
 import webbrowser
 
 import pystray
 from PIL import Image, ImageDraw
+
+import config
 
 log = logging.getLogger("tray")
 
@@ -17,14 +20,27 @@ def shield(color):
 
 
 GREEN, RED, AMBER = (10, 172, 35, 255), (220, 60, 61, 255), (241, 138, 89, 255)
+_ICONS = {}
+
+
+def state_icon(color):
+    """nAV logo in the status colour (gui/nav-ok|warn|off.png); falls back to a drawn shield."""
+    name = {GREEN: "ok", AMBER: "warn", RED: "off"}[color]
+    if name not in _ICONS:
+        try:
+            _ICONS[name] = Image.open(os.path.join(str(config.ROOT), "gui", "nav-%s.png" % name)).convert("RGBA")
+        except OSError:
+            _ICONS[name] = shield(color)
+    return _ICONS[name]
 
 
 class Tray:
     def __init__(self, agent):
         self.agent = agent
         url = "http://127.0.0.1:%d" % agent.port
-        self.icon = pystray.Icon("nAV", shield(GREEN), "nAV", menu=pystray.Menu(
-            pystray.MenuItem("Open dashboard", lambda: webbrowser.open(url), default=True),
+        self.icon = pystray.Icon("nAV", state_icon(GREEN), "nAV", menu=pystray.Menu(
+            pystray.MenuItem("Open nAV", lambda: agent.open_app("--no-splash"), default=True),
+            pystray.MenuItem("Open in browser", lambda: webbrowser.open(url)),
             pystray.MenuItem("Quick scan now", lambda: self._try(lambda: agent.jobs.start_scan("quick"))),
             pystray.MenuItem("Update signatures", lambda: agent.jobs.run_update()),
             pystray.Menu.SEPARATOR,
@@ -49,7 +65,7 @@ class Tray:
             log.exception("notify")
 
     def refresh(self, protected, threats_today):
-        self.icon.icon = shield(GREEN if protected else RED if not self.agent.rt.enabled else AMBER)
+        self.icon.icon = state_icon(GREEN if protected else RED if not self.agent.rt.enabled else AMBER)
         self.icon.title = "nAV - " + ("protected" if protected else "real-time protection OFF") + \
             (" - %d threat(s) today" % threats_today if threats_today else "")
         self.icon.update_menu()

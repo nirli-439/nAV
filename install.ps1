@@ -35,17 +35,26 @@ Start-Transcript -Path $LogFile -Force | Out-Null
 
 function Stop-Agent {
     foreach ($t in $TaskName, $OldTask) { Stop-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue }
-    Get-CimInstance Win32_Process -Filter "Name like 'python%'" |
-        Where-Object { $_.CommandLine -match 'agent[\\/](main|scanworker)\.py' -and $_.CommandLine -notmatch 'AKAV_DATA' -and
-                       ($_.ExecutablePath -like "$Dest\*" -or $_.ExecutablePath -like "$OldDest\*") } |
-        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    # supervisor first (otherwise it restarts the agent), then agent, workers and app window
+    foreach ($pat in 'agent[\\/]supervisor\.py', 'agent[\\/](main|scanworker|app)\.py') {
+        Get-CimInstance Win32_Process -Filter "Name like 'python%'" |
+            Where-Object { $_.CommandLine -match $pat -and $_.CommandLine -notmatch 'AKAV_DATA' -and
+                           ($_.ExecutablePath -like "$Dest\*" -or $_.ExecutablePath -like "$OldDest\*") } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    }
     Start-Sleep -Seconds 2
 }
+$StartLnk = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\nAV.lnk"
+$DeskLnk  = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) "nAV.lnk"
+$UninstKey = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\nAV"
 
 if ($Uninstall) {
     Write-Host "Uninstalling nAV..."
     Stop-Agent
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
+    Remove-Item $StartLnk, $DeskLnk -Force -ErrorAction SilentlyContinue
+    Remove-Item $UninstKey -Recurse -Force -ErrorAction SilentlyContinue
+    Set-Location $env:TEMP
     if (Test-Path $Dest) { Remove-Item $Dest -Recurse -Force }
     Write-Host "Removed program files. Data (quarantine, signatures, logs) kept in $Data. WireGuard was left installed."
     Stop-Transcript | Out-Null
@@ -90,7 +99,7 @@ robocopy $srcPy "$Dest\python" /MIR /NFL /NDL /NJH /NJS /NP /XD __pycache__ | Ou
 $py  = Join-Path $Dest "python\python.exe"
 $pyw = Join-Path $Dest "python\pythonw.exe"
 Write-Host "Installing agent dependencies into the private runtime..."
-& $py -I -m pip install --disable-pip-version-check -q --no-warn-script-location pywin32 pystray pillow psutil
+& $py -I -m pip install --disable-pip-version-check -q --no-warn-script-location pywin32 pystray pillow psutil pywebview
 if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
 
 # 2. engine + agent + dashboard
@@ -100,6 +109,7 @@ foreach ($d in "agent", "gui", "config", "bindings\python") {
     robocopy (Join-Path $Repo $d) (Join-Path $Dest $d) /MIR /NFL /NDL /NJH /NJS /NP /XD __pycache__ data | Out-Null
 }
 Copy-Item "$Repo\LICENSE" $Dest -Force -ErrorAction SilentlyContinue
+Copy-Item "$Repo\install.ps1" $Dest -Force            # used by Apps &amp; Features -&gt; Uninstall
 
 # 3. data folder: SYSTEM + Administrators full control, Users read-only.
 #    Take ownership + reset children so they simply inherit, then lock the root.
@@ -147,7 +157,7 @@ if (-not (Test-Path $marker)) {
 
 # 5. scheduled task: elevated, at logon of this user, auto-restart on crash
 $user = "$env:USERDOMAIN\$env:USERNAME"
-$action    = New-ScheduledTaskAction -Execute $pyw -Argument "-I `"$Dest\agent\main.py`"" -WorkingDirectory $Dest
+$action    = New-ScheduledTaskAction -Execute $pyw -Argument "-I `"$Dest\agent\supervisor.py`" --boot" -WorkingDirectory $Dest
 $trigger   = New-ScheduledTaskTrigger -AtLogOn -User $user
 $principal = New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Highest
 $settings  = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
@@ -158,6 +168,28 @@ Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Pr
     -Settings $settings -Description "nAV real-time protection agent" -Force | Out-Null
 Start-ScheduledTask -TaskName $TaskName
 
+# 6. Start Menu + Desktop shortcuts, Apps &amp; Features entry
+$ico = Join-Path $Dest "gui\nav.ico"
+$sh = New-Object -ComObject WScript.Shell
+foreach ($l in $StartLnk, $DeskLnk) {
+    $s = $sh.CreateShortcut($l)
+    $s.TargetPath = $pyw
+    $s.Arguments = "-I `"$Dest\agent\app.py`""
+    $s.WorkingDirectory = $Dest
+    $s.IconLocation = "$ico,0"
+    $s.Description = "nAV - Personal Antivirus"
+    $s.Save()
+}
+New-Item -Path $UninstKey -Force | Out-Null
+$ps = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+$vals = @{ DisplayName = "nAV"; Publisher = "nir-hl"; DisplayVersion = "0.4"; DisplayIcon = $ico;
+           InstallLocation = $Dest; URLInfoAbout = "https://github.com/nirli-439/nAV";
+           UninstallString = "`"$ps`" -NoProfile -ExecutionPolicy Bypass -File `"$Dest\install.ps1`" -Uninstall" }
+foreach ($k in $vals.Keys) { Set-ItemProperty -Path $UninstKey -Name $k -Value $vals[$k] }
+Set-ItemProperty -Path $UninstKey -Name NoModify -Value 1 -Type DWord
+Set-ItemProperty -Path $UninstKey -Name NoRepair -Value 1 -Type DWord
+Write-Host "Shortcuts created (Start Menu + Desktop), registered in Apps &amp; Features"
+
 Start-Sleep -Seconds 8
 try {
     $s = Invoke-RestMethod "http://127.0.0.1:8765/api/state" -TimeoutSec 10
@@ -165,7 +197,7 @@ try {
 } catch {
     Write-Host "Agent did not answer yet - check $Data\logs\agent.log" -ForegroundColor Yellow
 }
-Start-Process "http://127.0.0.1:8765"
+Start-Process explorer.exe -ArgumentList "`"$StartLnk`""     # open the app un-elevated
 Stop-Transcript | Out-Null
 Write-Host "Installed. Log: $LogFile"
 Start-Sleep -Seconds 3

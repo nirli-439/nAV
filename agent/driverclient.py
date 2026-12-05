@@ -148,8 +148,15 @@ class DriverClient:
                 continue
             log.info("connected to nAVFlt minifilter")
             self.connected = True
+            if not getattr(self, "_announced", False):
+                self._announced = True
+                actions.notify("Kernel protection active",
+                               "The nAVFlt driver is connected - known malware is now blocked before it can run.",
+                               "protection", "info")
             self._serve(port)
             self.connected = False
+            actions.notify("Kernel protection disconnected", "Reconnecting to the nAVFlt driver...",
+                           "protection", "warning")
             k32.CloseHandle(port)
             time.sleep(2)
 

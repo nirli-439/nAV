@@ -31,6 +31,16 @@ logging.basicConfig(
     handlers=[_log_handler()] + ([logging.StreamHandler()] if sys.stdout and sys.stdout.isatty() else []))
 log = logging.getLogger("agent")
 
+# native crashes (heap corruption, access violations) -> Python tracebacks of every thread
+try:
+    import faulthandler
+    _fatal_log = open(os.path.join(str(config.LOG_DIR), "agent-fatal.log"), "a", encoding="utf-8")
+    _fatal_log.write("\n=== agent start %s pid %d ===\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), os.getpid()))
+    _fatal_log.flush()
+    faulthandler.enable(file=_fatal_log, all_threads=True)
+except Exception:
+    pass
+
 import win32event  # noqa: E402
 import winerror  # noqa: E402
 import win32api  # noqa: E402
@@ -123,6 +133,9 @@ class Agent:
         if not self.rt.enabled:
             self.rt.start()
 
+    def open_app(self, *args):
+        launch_app(*args)
+
     def state_driver(self):
         return dict(driver_status(), **(self.driver.status() if self.driver else {}))
 
@@ -134,7 +147,7 @@ class Agent:
         up = updater.read_status() or {}
         today = store.counters(1).get(time.strftime("%Y-%m-%d"), {})
         return {
-            "version": "0.3.0", "admin": self.admin, "uptime": time.time() - self.started,
+            "version": "0.4.0", "admin": self.admin, "uptime": time.time() - self.started,
             "realtime": {"enabled": self.rt.enabled, "active": self.rt.active,
                          "paused_until": self.rt.paused_until, "watching": sorted(p for p, w in self.rt.watchers.items() if w.is_alive()),
                          "watch_failed": sorted(p for p, w in self.rt.watchers.items() if not w.is_alive()),
@@ -150,11 +163,27 @@ class Agent:
             "allowlist_count": len(store.allowlist()),
             "driver": self.state_driver(),
             "modules": self.modules.summary(),
+            "notifications_unread": store.unread_notifications(),
         }
 
     def _status_loop(self):
+        was_active, stale_day = self.rt.active, ""
         while True:
             time.sleep(5)
+            try:
+                active = self.rt.active
+                if active and not was_active and self.rt.enabled:
+                    actions.notify("Protection resumed", "Real-time protection is active again.", "protection", "info")
+                was_active = active
+                fin = (updater.read_status() or {}).get("finished") or 0
+                today_s = time.strftime("%Y-%m-%d")
+                if fin and time.time() - fin > 3 * 86400 and stale_day != today_s:
+                    stale_day = today_s
+                    actions.notify("Signatures are out of date",
+                                   "Last successful update %d days ago - check your internet connection." %
+                                   int((time.time() - fin) / 86400), "updates", "warning")
+            except Exception:
+                log.exception("status loop")
             if self.tray:
                 try:
                     today = store.counters(1).get(time.strftime("%Y-%m-%d"), {})
@@ -178,6 +207,19 @@ class Agent:
         os._exit(0)
 
 
+def launch_app(*args):
+    """Start the nAV app window / splash (agent/app.py) as a separate process."""
+    import subprocess
+    exe = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
+    if not os.path.exists(exe):
+        exe = sys.executable
+    try:
+        subprocess.Popen([exe, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.py")] + list(args),
+                         creationflags=0x08000000, close_fds=True)
+    except OSError:
+        log.exception("could not start the app window")
+
+
 def driver_status():
     """Kernel minifilter (optional) - reported by fltmc when installed."""
     try:
@@ -199,6 +241,8 @@ def main():
         if "--no-browser" not in sys.argv:
             webbrowser.open("http://127.0.0.1:%d" % config.load()["web"]["port"])
         return
+    if "--boot" in sys.argv and config.load().get("ui", {}).get("splash_on_startup", True):
+        launch_app("--splash-only")          # splash while the agent starts up at logon
     agent = Agent(tray="--no-tray" not in sys.argv)
     log.info("agent up (admin=%s) dashboard http://127.0.0.1:%d", agent.admin, agent.port)
     if "--open" in sys.argv:

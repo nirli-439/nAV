@@ -47,6 +47,7 @@ def parse_conf(text):
 
 
 class VPN(Module):
+    notify_category = "vpn"
     id = "vpn"
     name = "VPN"
     summary = ("Encrypts all your internet traffic through a WireGuard VPN - safe on public Wi-Fi and hides "
@@ -175,11 +176,11 @@ class VPN(Module):
             if name in self.active():
                 break
             time.sleep(0.5)
-        self.event("vpn", "info", "VPN connected: " + name)
+        self.event("vpn", "info", "VPN connected: " + name, notify=True)
 
     def disconnect(self, name):
         run([WG_EXE, "/uninstalltunnelservice", name], timeout=60)
-        self.event("vpn", "warning", "VPN disconnected: " + name)
+        self.event("vpn", "warning", "VPN disconnected: " + name, notify=True)
 
     def stats(self, name):
         try:

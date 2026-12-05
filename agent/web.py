@@ -44,6 +44,15 @@ def make_handler(agent):
                 self.send_header("Content-Length", str(len(b)))
                 self.end_headers()
                 self.wfile.write(b)
+            elif path in ("/nav.png", "/nav.ico", "/favicon.ico"):
+                f = config.ROOT / "gui" / ("nav.png" if path == "/nav.png" else "nav.ico")
+                b = f.read_bytes() if f.exists() else b""
+                self.send_response(200 if b else 404)
+                self.send_header("Content-Type", "image/png" if path == "/nav.png" else "image/x-icon")
+                self.send_header("Content-Length", str(len(b)))
+                self.send_header("Cache-Control", "max-age=86400")
+                self.end_headers()
+                self.wfile.write(b)
             elif path == "/api/state":
                 self.js(agent.state())
             elif path == "/api/events":
@@ -67,6 +76,8 @@ def make_handler(agent):
                 self.js(agent.jobs.update_state)
             elif path == "/api/modules":
                 self.js(agent.modules.list())
+            elif path == "/api/notifications":
+                self.js(store.notifications(int(q.get("limit", 50))))
             elif path.startswith("/api/modules/"):
                 self.js(agent.modules.get(path.rsplit("/", 1)[-1]).info())
             else:
@@ -99,6 +110,15 @@ def make_handler(agent):
                         agent.modules.set_enabled("realtime", True)
                     elif b.get("enabled") is False:
                         agent.modules.set_enabled("realtime", False)
+                    self.js({"ok": True})
+                elif path == "/api/notifications/read":
+                    store.mark_notifications_read(b.get("id"))
+                    self.js({"ok": True})
+                elif path == "/api/notifications/clear":
+                    store.clear_notifications()
+                    self.js({"ok": True})
+                elif path == "/api/app/open":
+                    agent.open_app()
                     self.js({"ok": True})
                 elif path.startswith("/api/modules/"):
                     # /api/modules/<id>/enable  {on}  |  /settings {..}  |  /action {name, args}

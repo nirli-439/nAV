@@ -21,6 +21,10 @@ CREATE TABLE IF NOT EXISTS scans(
   errors INTEGER, by_type TEXT, findings TEXT, error TEXT);
 CREATE TABLE IF NOT EXISTS allowlist(sha256 TEXT PRIMARY KEY, path TEXT, note TEXT, ts REAL);
 CREATE TABLE IF NOT EXISTS counters(day TEXT, name TEXT, value INTEGER, PRIMARY KEY(day, name));
+CREATE TABLE IF NOT EXISTS notifications(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL, category TEXT, severity TEXT,
+  title TEXT, message TEXT, read INTEGER DEFAULT 0);
+CREATE INDEX IF NOT EXISTS ix_notif_ts ON notifications(ts);
 """)
 _db.commit()
 
@@ -119,3 +123,40 @@ def allow_remove(sha256):
 def allowlist():
     with _lock:
         return [dict(r) for r in _db.execute("SELECT * FROM allowlist ORDER BY ts DESC").fetchall()]
+
+
+# ---------------------------------------------------------------- notifications
+def add_notification(category, severity, title, message=""):
+    with _lock:
+        cur = _db.execute("INSERT INTO notifications(ts,category,severity,title,message) VALUES(?,?,?,?,?)",
+                          (time.time(), category, severity, title, message or ""))
+        _db.execute("DELETE FROM notifications WHERE id <= ?", (cur.lastrowid - 500,))   # keep the last 500
+        _db.commit()
+        return cur.lastrowid
+
+
+def notifications(limit=50):
+    with _lock:
+        rows = _db.execute("SELECT * FROM notifications ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        unread = _db.execute("SELECT COUNT(*) FROM notifications WHERE read=0").fetchone()[0]
+    return {"items": [dict(r) for r in rows], "unread": unread}
+
+
+def unread_notifications():
+    with _lock:
+        return _db.execute("SELECT COUNT(*) FROM notifications WHERE read=0").fetchone()[0]
+
+
+def mark_notifications_read(nid=None):
+    with _lock:
+        if nid:
+            _db.execute("UPDATE notifications SET read=1 WHERE id=?", (nid,))
+        else:
+            _db.execute("UPDATE notifications SET read=1 WHERE read=0")
+        _db.commit()
+
+
+def clear_notifications():
+    with _lock:
+        _db.execute("DELETE FROM notifications")
+        _db.commit()

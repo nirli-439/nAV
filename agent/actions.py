@@ -25,28 +25,46 @@ VAULT = str(config.QUARANTINE_DIR).encode("utf-8")
 
 
 def quarantine(path, name, sig):
+    _q_invalidate()
     out = ctypes.create_string_buffer(64)
     removed = ctypes.c_int()
     with _q_lock:
         rc = _dll.akav_quarantine_file(VAULT, path.encode("utf-8"), (name or "").encode("utf-8"),
                                        (sig or "").encode("utf-8"), out, 64, ctypes.byref(removed))
+        _q_invalidate()
     return rc, out.value.decode(), bool(removed.value)
 
 
+_q_cache = None          # quarantine listing is cached; native vault access only when it changes
+
+
+def _q_invalidate():
+    global _q_cache
+    _q_cache = None
+
+
 def quarantine_list():
+    global _q_cache
+    if _q_cache is not None:
+        return list(_q_cache)
     import json
     need = ctypes.c_size_t()
     with _q_lock:
         _dll.akav_quarantine_list_json(VAULT, None, 0, ctypes.byref(need))
         buf = ctypes.create_string_buffer(need.value + 1024)
         rc = _dll.akav_quarantine_list_json(VAULT, buf, len(buf), ctypes.byref(need))
-    return json.loads(buf.value.decode("utf-8", "replace")) if rc == 0 else []
+        if rc != 0:
+            return []
+        _q_cache = json.loads(buf.value.decode("utf-8", "replace"))
+        return list(_q_cache)
 
 
 def quarantine_restore(vid):
+    _q_invalidate()
     entry = next((e for e in quarantine_list() if e["id"] == vid), None)
     with _q_lock:
         rc = _dll.akav_quarantine_restore(VAULT, vid.encode(), None)
+        _q_invalidate()
     if rc == 0 and entry:
         # Restoring means "I trust this file" - allowlist it so real-time won't re-quarantine it.
         store.allow_add(entry["sha256"], entry["original_path"], "restored from quarantine")
@@ -54,8 +72,11 @@ def quarantine_restore(vid):
 
 
 def quarantine_delete(vid):
+    _q_invalidate()
     with _q_lock:
-        return _dll.akav_quarantine_delete(VAULT, vid.encode()) == 0
+        ok = _dll.akav_quarantine_delete(VAULT, vid.encode()) == 0
+        _q_invalidate()
+        return ok
 
 
 # ---------------------------------------------------------------- processes
@@ -122,8 +143,18 @@ def is_allowed(path):
         return False
 
 
-def notify(title, msg):
-    if notify_cb and config.load()["actions"].get("notify", True):
+def notify(title, msg, category="threats", severity="info"):
+    """Alert the user: always recorded in the dashboard's notification list; shown as a
+    Windows pop-up when pop-ups and this category are enabled in Settings."""
+    try:
+        store.add_notification(category, severity, title, msg)
+    except Exception:
+        log.exception("store notification")
+    cfg = config.load()
+    n = cfg.get("notifications", {})
+    if not (n.get("popups", True) and n.get(category, True) and cfg["actions"].get("notify", True)):
+        return
+    if notify_cb:
         try:
             notify_cb(title, msg)
         except Exception:
@@ -161,7 +192,7 @@ def handle(path, result, source, pid=None):
     if heuristic and action == "alert":
         store.add_event("alert", "warning", name, path, source, detail)
         store.bump("alerts")
-        notify("Suspicious file", "%s\n%s" % (os.path.basename(path), name))
+        notify("Suspicious file", "%s\n%s" % (os.path.basename(path), name), "threats", "warning")
     else:
         store.add_event("threat", "critical", name, path, source, detail)
         store.bump("threats")
@@ -169,6 +200,7 @@ def handle(path, result, source, pid=None):
                 "quarantine-failed": "FAILED to quarantine"}.get(action, "Detected")
         notify("Threat blocked" if action.startswith("quarantined") else "Threat detected",
                "%s: %s\n%s%s" % (verb, name, os.path.basename(path),
-                                  ("\nKilled process %s" % ", ".join(map(str, killed))) if killed else ""))
+                                  ("\nKilled process %s" % ", ".join(map(str, killed))) if killed else ""),
+               "threats", "critical")
     log.warning("%s %s %s (%s)", action, name, path, source)
     return detail

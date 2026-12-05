@@ -80,6 +80,10 @@ DEFAULTS = {
     },
     "trusted_signers": ["Microsoft Corporation", "Microsoft Windows", "Python Software Foundation"],
     "web": {"port": 8765},
+    # pop-up alerts per category (everything is also kept in the dashboard's notification list)
+    "notifications": {"popups": True, "threats": True, "scans": True, "updates": True, "modules": True,
+                      "protection": True, "web": True, "vpn": True},
+    "ui": {"splash_on_startup": True},
     # add-on protection modules (Real-Time Protection uses realtime.enabled)
     "modules": {
         "malware": {"enabled": True},

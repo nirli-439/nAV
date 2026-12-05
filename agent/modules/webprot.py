@@ -266,6 +266,7 @@ class Upstream:
 
 # ---------------------------------------------------------------- the module
 class WebProtection(Module):
+    notify_category = "web"
     id = "web"
     name = "Web Protection"
     summary = ("Blocks malicious, phishing and scam websites for every browser and app, using a local "

@@ -83,6 +83,11 @@ class ScanJob:
 
     def run(self):
         store.add_event("scan", "info", "%s scan started" % self.kind.title(), self.s["path"], "scan")
+        if self.kind in ("quick", "full", "usb"):
+            actions.notify("%s scan started" % ("USB" if self.kind == "usb" else self.kind.title()),
+                           "nAV is scanning %s" % (self.s["path"] if self.kind == "usb" else
+                                                   "your important folders" if self.kind == "quick" else "all drives"),
+                           "scans", "info")
         threading.Thread(target=self.count, daemon=True).start()
         try:
             with cf.ThreadPoolExecutor(self.pool.size) as ex:
@@ -106,8 +111,18 @@ class ScanJob:
             self.kind.title(), self.s["state"], self.s["scanned"], self.s["threats"], self.s["alerts"])
         store.add_event("scan", "critical" if self.s["threats"] else "info", msg, self.s["path"], "scan",
                         {"scan_id": self.id})
-        if self.kind != "manual" or self.s["threats"] or self.s["alerts"]:
-            actions.notify("Scan complete", msg)
+        if self.s["state"] == "error":
+            actions.notify("%s scan failed" % self.kind.title(), self.s.get("error", ""), "scans", "warning")
+        else:
+            found = self.s["threats"] + self.s["alerts"]
+            verdict = ("%d threat(s) found and handled" % self.s["threats"] if self.s["threats"] else
+                       "%d suspicious file(s) - review in nAV" % self.s["alerts"] if self.s["alerts"] else
+                       "No threats found")
+            took = self.s["finished"] - self.s.get("started", self.s["finished"])
+            actions.notify("%s scan %s" % (self.kind.title(), "cancelled" if self.s["state"] == "cancelled" else "complete"),
+                           "%s\n%s files checked in %s" % (verdict, format(self.s["scanned"], ","),
+                                                            "%dm %ds" % divmod(int(took), 60)),
+                           "scans", "critical" if self.s["threats"] else "warning" if found else "info")
 
 
 class Jobs:
@@ -155,15 +170,22 @@ class Jobs:
 
         def work():
             try:
+                before = ((updater.read_status() or {}).get("stats") or {}).get("total", 0)
                 st = updater.update(lambda m: self.update_state["log"].append(m))
                 self.update_state["last"] = st
                 self.on_db_updated()
-                store.add_event("update", "info", "Signatures updated: %s signatures" % format(st["stats"]["total"], ","),
+                total = st["stats"]["total"]
+                store.add_event("update", "info", "Signatures updated: %s signatures" % format(total, ","),
                                 "", "updater", {"sources": st["sources"], "yara_dropped": st.get("yara_dropped_count")})
+                delta = total - before
+                actions.notify("Signatures updated",
+                               "%s signatures%s" % (format(total, ","), (" (%+d)" % delta) if before and delta else ""),
+                               "updates", "info")
             except Exception as e:
                 log.exception("update failed")
                 self.update_state["error"] = str(e)
                 store.add_event("error", "warning", "Signature update failed: %s" % e, "", "updater")
+                actions.notify("Signature update failed", str(e)[:200], "updates", "warning")
             finally:
                 self.update_state["running"] = False
         threading.Thread(target=work, daemon=True, name="updater").start()

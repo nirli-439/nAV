@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>nAV</title>
+<title>nAV</title><link rel="icon" href="/favicon.ico">
 <style>
 :root{color-scheme:dark;
   --page:#0b0b0b;--surface-1:#191919;--surface-2:#222;--border:rgba(255,255,255,.10);
@@ -108,6 +108,19 @@ tr.clickable{cursor:pointer} tr.clickable:hover td{background:var(--surface-2)} 
 .sw{display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:13px}
 details.more summary{cursor:pointer;color:var(--series-1);font-size:13px;margin-top:12px}
 @media(max-width:1000px){.modgrid{grid-template-columns:1fr}.kv4{grid-template-columns:1fr 1fr}}
+
+.bell{position:relative;background:none;border:1px solid transparent;border-radius:8px;color:var(--text-secondary);cursor:pointer;padding:6px 8px;margin-right:10px}
+.bell:hover{background:var(--surface-2);color:var(--text-primary)}
+.bell svg{width:20px;height:20px;display:block}
+.bell .badge{position:absolute;top:0;right:0;min-width:16px;height:16px;line-height:16px;padding:0 4px;border-radius:8px;background:var(--critical);color:#fff;font-size:10.5px;text-align:center}
+.npanel{position:fixed;top:62px;right:22px;width:420px;max-height:70vh;overflow:auto;background:var(--surface-1);border:1px solid var(--border);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.55);z-index:30}
+.npanel .nh{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;border-bottom:1px solid var(--grid);position:sticky;top:0;background:var(--surface-1)}
+.npanel .ni{display:grid;grid-template-columns:20px 1fr;gap:10px;padding:10px 14px;border-bottom:1px solid var(--grid)}
+.npanel .ni.unread{background:rgba(51,140,237,.07)}
+.npanel .ni svg{width:16px;height:16px;margin-top:2px}
+.npanel .nt{font-weight:600}.npanel .nm{color:var(--text-secondary);font-size:12.5px;white-space:pre-line;overflow-wrap:anywhere}
+.npanel .nmeta{color:var(--text-secondary);font-size:11.5px;margin-top:3px}
+.logo{width:28px;height:28px}
 </style>
 </head>
 <body>
@@ -121,7 +134,7 @@ details.more summary{cursor:pointer;color:var(--series-1);font-size:13px;margin-
 </svg>
 
 <header>
-  <svg width="26" height="26" style="color:var(--series-1)"><use href="#i-shield"/></svg>
+  <img class="logo" src="/nav.png" alt="">
   <div><h1>nAV</h1><div class="sub" id="hdrSub">connecting…</div></div>
   <nav id="nav">
     <button data-tab="overview" class="on">Overview</button>
@@ -132,8 +145,10 @@ details.more summary{cursor:pointer;color:var(--series-1);font-size:13px;margin-
     <button data-tab="settings">Settings</button>
   </nav>
   <div class="spacer"></div>
+  <button class="bell" id="bell" title="Notifications"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span class="badge hidden" id="bellBadge"></span></button>
   <span id="hdrStatus"></span>
 </header>
+<div class="npanel hidden" id="npanel"></div>
 
 <main>
 <div id="banners"></div>
@@ -284,6 +299,7 @@ async function loadState(){
   $('#hdrSub').textContent='Agent v'+S.version+' · up '+dur(S.uptime)+(S.admin?'':' · not elevated');
   $('#hdrStatus').innerHTML=protectedNow?icon('i-ok','s-good','Protected'):rt.enabled?icon('i-warn','s-warning','Paused'):icon('i-bad','s-critical','Real-time protection off');
   const qb=$('#qBadge'); qb.textContent=S.quarantine_count; qb.classList.toggle('hidden',!S.quarantine_count);
+  const bb=$('#bellBadge'); bb.textContent=S.notifications_unread>99?'99+':S.notifications_unread; bb.classList.toggle('hidden',!S.notifications_unread);
   let b='';
   if(!S.admin) b+='<div class="banner warn"><svg class="s-warning"><use href="#i-warn"/></svg><div><b>Agent is not running elevated.</b> System folders (C:\\Windows\\Temp) can\'t be watched and the process monitor falls back to 1-second polling. Run <span class="mono">install.ps1</span> to install it as an elevated startup task.</div></div>';
   if(S.signatures.is_fallback) b+='<div class="banner crit"><svg class="s-critical"><use href="#i-bad"/></svg><div><b>No real signature database yet.</b> Go to Settings → Update now.</div></div>';
@@ -426,7 +442,11 @@ async function loadSettings(){
    '<div class="h">When a threat is found</div>'+
    '<div>Signature / YARA match</div><div>'+chk('s_aq',a.auto_quarantine,'Quarantine automatically')+' &nbsp; '+chk('s_kill',a.kill_process,'Kill processes running it')+'</div>'+
    '<div>Heuristic alerts</div><div class="row"><span class="muted small">Auto-quarantine when score ≥</span><input type="number" id="s_hq" value="'+a.quarantine_heuristic_min_score+'" style="width:80px"><span class="muted small">(0 = never, just alert)</span></div>'+
-   '<div>Notifications</div><div>'+chk('s_notify',a.notify,'Show tray notifications')+'</div>'+
+   '<div class="h">Notifications</div>'+
+   '<div>Pop-up alerts</div><div>'+chk('s_notify',a.notify&&(CFG.notifications||{}).popups!==false,'Show Windows pop-up notifications')+'</div>'+
+   '<div>Alert me about</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">'+Object.entries({threats:'Threats found / blocked',scans:'Scans started &amp; finished',updates:'Signature updates',modules:'Modules turned on/off',protection:'Protection paused / resumed, driver',web:'Blocked websites',vpn:'VPN connected / disconnected'}).map(([k,l])=>chk('n_'+k,(CFG.notifications||{})[k]!==false,l)).join('')+'</div>'+
+   '<div class="h">App</div>'+
+   '<div>Startup</div><div>'+chk('s_splash',(CFG.ui||{}).splash_on_startup!==false,'Show the nAV splash screen when Windows starts')+'</div>'+
    '<div class="h">Scanning</div>'+
    '<div>Heuristic level</div><div><select id="s_hl">'+[['0','Off'],['1','Low (score ≥ 100)'],['2','Medium (≥ 75)'],['3','High (≥ 50)']].map(([v,l])=>'<option value="'+v+'" '+(+v===sc.heuristic_level?'selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
    '<div>Archives / packed files</div><div>'+chk('s_arc',sc.archives,'Look inside archives')+' &nbsp; '+chk('s_pack',sc.packed,'Unpack packed executables')+'</div>'+
@@ -445,7 +465,9 @@ $('#btnSave').onclick=async()=>{const lines=id=>$(id).value.split('\n').map(s=>s
     actions:{auto_quarantine:$('#s_aq').checked,kill_process:$('#s_kill').checked,quarantine_heuristic_min_score:+$('#s_hq').value||0,notify:$('#s_notify').checked},
     scan:{heuristic_level:+$('#s_hl').value,archives:$('#s_arc').checked,packed:$('#s_pack').checked,max_file_mb:+$('#s_max').value||200},
     schedule:{quick_scan_time:$('#s_qt').value,full_scan_day:$('#s_fd').value,full_scan_time:$('#s_ft').value,update_every_hours:+$('#s_up').value||0},
-    signatures:{yara_forge:$('#s_yf').checked,virusshare_lists:+$('#s_vs').value||0,malwarebazaar_auth_key:$('#s_mb').value.trim()}});
+    signatures:{yara_forge:$('#s_yf').checked,virusshare_lists:+$('#s_vs').value||0,malwarebazaar_auth_key:$('#s_mb').value.trim()},
+    notifications:Object.assign({popups:$('#s_notify').checked},Object.fromEntries(['threats','scans','updates','modules','protection','web','vpn'].map(k=>[k,$('#n_'+k).checked]))),
+    ui:{splash_on_startup:$('#s_splash').checked}});
   toast(r.error?r.error:'Settings saved');loadState()};
 $('#btnUpdate').onclick=async()=>{const r=await api('/api/update',{});toast(r.started?'Update started':'An update is already running');
   const t=setInterval(async()=>{const u=await api('/api/update');$('#updLog').textContent=u.running?'Updating… '+(u.log||[]).slice(-1)[0]:(u.error?'Error: '+u.error:'Done');if(!u.running){clearInterval(t);await loadState();loadSettings()}},1500)};
@@ -607,6 +629,19 @@ $('#modGrid').addEventListener('click',async e=>{
   else if(a==='vpn-save'){await modSave('vpn',{use_web_dns:$('#vpnWeb').checked});return}
   loadModules(true);
 });
+
+
+/* ---------- notifications (bell) ---------- */
+const NCAT={threats:'Threats',scans:'Scans',updates:'Updates',modules:'Modules',protection:'Protection',web:'Web',vpn:'VPN'};
+async function loadNotifs(){
+  const n=await api('/api/notifications?limit=60');
+  $('#npanel').innerHTML='<div class="nh"><b>Notifications</b><span><button class="link" id="nRead">Mark all read</button><button class="link" id="nClear">Clear</button></span></div>'+
+    (n.items.length?n.items.map(x=>'<div class="ni'+(x.read?'':' unread')+'">'+sevIcon(x)+'<div style="min-width:0"><div class="nt">'+esc(x.title)+'</div>'+(x.message?'<div class="nm">'+esc(x.message)+'</div>':'')+'<div class="nmeta">'+esc(NCAT[x.category]||x.category)+' · '+ago(x.ts)+'</div></div></div>').join(''):'<div class="empty">No notifications yet.</div>');
+  $('#nRead').onclick=async()=>{await api('/api/notifications/read',{});loadNotifs();loadState()};
+  $('#nClear').onclick=async()=>{await api('/api/notifications/clear',{});loadNotifs();loadState()};
+}
+$('#bell').onclick=async e=>{e.stopPropagation();const p=$('#npanel');const open=p.classList.contains('hidden');p.classList.toggle('hidden',!open);if(open){await loadNotifs();setTimeout(async()=>{await api('/api/notifications/read',{});loadState()},1500)}};
+document.addEventListener('click',e=>{if(!e.target.closest('#npanel')&&!e.target.closest('#bell'))$('#npanel').classList.add('hidden')});
 
 /* ---------- boot ---------- */
 (async()=>{await loadState();loadOverview();setInterval(loadState,2000);setInterval(()=>{if(TAB==='protection')loadModules();},3000);setInterval(()=>{if(TAB==='overview')loadOverview();if(TAB==='events')loadEvents()},10000)})();

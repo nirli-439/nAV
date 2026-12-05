@@ -114,6 +114,8 @@ class RealTime:
     def pause(self, minutes):
         self.paused_until = time.time() + minutes * 60
         store.add_event("info", "warning", "Real-time protection paused for %d min" % minutes, "", "realtime")
+        actions.notify("Protection paused", "Real-time protection is paused for %d minutes." % minutes,
+                       "protection", "warning")
 
     @property
     def active(self):
@@ -225,7 +227,7 @@ class RealTime:
                     for root in now - self.drives:
                         log.info("removable drive %s inserted", root)
                         store.add_event("info", "info", "Removable drive inserted - scanning", root, "usb")
-                        actions.notify("USB drive connected", "Scanning %s" % root)
+                        actions.notify("USB drive connected", "Scanning %s" % root, "scans", "info")
                         if self.enabled:
                             self._watch(root)
                         if self.on_new_drive:

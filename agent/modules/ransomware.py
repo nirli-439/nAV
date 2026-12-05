@@ -123,6 +123,7 @@ class FolderWatch(threading.Thread):
 
 
 class RansomwareProtection(Module):
+    notify_category = "threats"
     id = "ransomware"
     name = "Ransomware Protection"
     summary = ("Plants hidden decoy files in your important folders and watches for mass encryption; the "

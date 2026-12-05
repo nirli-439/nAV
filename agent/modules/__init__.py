@@ -150,11 +150,14 @@ class Module:
             self.stop()
             self.start()
 
+    notify_category = "modules"
+
     def event(self, kind, severity, title, path="", extra=None, notify=False):
         store.add_event(kind, severity, title, path, self.id, extra or {})
         if notify:
             import actions
-            actions.notify("nAV - " + self.name, title + ("\n" + path if path else ""))
+            actions.notify(self.name, title + ("\n" + path if path else ""), self.notify_category,
+                           "critical" if severity == "critical" else "warning" if severity == "warning" else "info")
 
     def info(self):
         try:
@@ -237,14 +240,18 @@ class Manager:
         m.save_cfg({"enabled": bool(on)})
 
         def work():
+            import actions
             if on:
                 ok = self._start(m)
                 store.add_event("module", "info" if ok else "warning",
                                 "%s %s" % (m.name, "enabled" if ok else "failed to start: " + m.error), "", "user")
+                actions.notify(m.name + (" is on" if ok else " could not start"),
+                               "Protection module enabled." if ok else m.error, "modules", "info" if ok else "warning")
             else:
                 self._stop(m)
                 m.error = ""
                 store.add_event("module", "warning", "%s turned off" % m.name, "", "user")
+                actions.notify(m.name + " is off", "This protection module was turned off.", "modules", "warning")
         threading.Thread(target=work, daemon=True, name="mod-toggle-" + mid).start()
         return {"ok": True}
 
