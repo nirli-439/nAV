@@ -67,8 +67,8 @@ def make_handler(agent):
         def do_GET(self):
             path, _, qs = self.path.partition("?")
             q = dict(p.split("=", 1) for p in qs.split("&") if "=" in p)
-            if path in ("/", "/index.html"):
-                b = INDEX.read_bytes()
+            if path in ("/", "/index.html", "/alert.html"):
+                b = (INDEX if path != "/alert.html" else INDEX.with_name("alert.html")).read_bytes()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(b)))
@@ -96,6 +96,15 @@ def make_handler(agent):
                 self.js(r or {"error": "not found"}, 200 if r else 404)
             elif path == "/api/quarantine":
                 self.js(actions.quarantine_list())
+            elif path == "/api/quarantine/fp":
+                import fpdb               # which quarantined files now look like false positives
+                out = {}
+                for e in actions.quarantine_list()[:60]:
+                    if fpdb.rule_suppressed(e.get("malware_name")):
+                        out[e["id"]] = "rule is on the false-positive list"
+                    elif not str(e.get("malware_name", "")).startswith(("EICAR", "Akeso_SelfTest")) and                             fpdb.known_good(e.get("sha256"), timeout=2):
+                        out[e["id"]] = "known legitimate software (NSRL)"
+                self.js(out)
             elif path == "/api/allowlist":
                 self.js(store.allowlist())
             elif path == "/api/config":
@@ -104,6 +113,8 @@ def make_handler(agent):
                 self.js(store.counters(int(q.get("days", 30))))
             elif path == "/api/update":
                 self.js(agent.jobs.update_state)
+            elif path == "/api/app/update":
+                self.js(agent.appupdate.status())
             elif path == "/api/level":
                 import levels
                 self.js(levels.describe())
@@ -135,6 +146,12 @@ def make_handler(agent):
                     self.js({"ok": True})
                 elif path == "/api/update":
                     self.js({"started": agent.jobs.run_update()})
+                elif path == "/api/app/update":
+                    if b.get("action") == "install":
+                        threading.Thread(target=agent.appupdate.install, daemon=True).start()
+                        self.js({"ok": True})
+                    else:
+                        self.js(agent.appupdate.check_now())
                 elif path == "/api/realtime":
                     if b.get("pause"):
                         agent.rt.pause(int(b["pause"]))
@@ -188,6 +205,11 @@ def make_handler(agent):
                     agent.reload_engine()
                     store.add_event("info", "info", "File allowed", b.get("path", sha), "user")
                     self.js({"ok": True, "sha256": sha})
+                elif path == "/api/fp/rule":
+                    import fpdb
+                    fpdb.disable_rule((b.get("name") or "").strip())
+                    store.add_event("info", "info", "Rule disabled as false positive", b.get("name", ""), "user")
+                    self.js({"ok": True})
                 elif path == "/api/allow/remove":
                     store.allow_remove(b["sha256"])
                     agent.reload_engine()

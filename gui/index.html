@@ -12,14 +12,22 @@
   --good:#0aac23;--warning:#fbb315;--serious:#f18a59;--critical:#dc3c3d;--good-text:#53c556;--crit-text:#eb6263;
   --font:system-ui,-apple-system,"Segoe UI",sans-serif}
 *{box-sizing:border-box}
-body{margin:0;background:var(--page);color:var(--text-primary);font:14px/1.45 var(--font)}
+body{margin:0;background:var(--page);color:var(--text-primary);font:14px/1.45 var(--font);display:grid;grid-template-columns:228px minmax(0,1fr);min-height:100vh}
+aside{position:sticky;top:0;height:100vh;overflow:auto;background:var(--surface-1);border-right:1px solid var(--border);padding:14px 10px;display:flex;flex-direction:column}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 10px 14px;font-size:19px;font-weight:700}
 header{display:flex;align-items:center;gap:14px;padding:12px 28px;border-bottom:1px solid var(--border);background:var(--surface-1);position:sticky;top:0;z-index:5}
 header h1{font-size:18px;margin:0;font-weight:650}
 header .sub{color:var(--text-secondary);font-size:12.5px}
-nav{display:flex;gap:2px;margin-left:24px}
-nav button{background:none;border:0;color:var(--text-secondary);font:inherit;padding:8px 14px;border-radius:8px;cursor:pointer}
-nav button.on{background:var(--surface-2);color:var(--text-primary)}
-nav .badge{display:inline-block;min-width:18px;padding:0 5px;margin-left:6px;border-radius:9px;background:var(--critical);color:#fff;font-size:11px;line-height:18px;text-align:center}
+nav{display:flex;flex-direction:column;gap:2px;flex:1}
+nav .navh{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--text-secondary);padding:14px 12px 6px}
+nav button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;color:var(--text-secondary);font:inherit;padding:8px 12px;border-radius:8px;cursor:pointer}
+nav button:hover{background:var(--surface-2);color:var(--text-primary)}
+nav button.on{background:var(--surface-2);color:var(--text-primary);box-shadow:inset 3px 0 0 var(--series-1)}
+nav button .ni{width:20px;text-align:center;flex:none}
+nav button.bottom{margin-top:auto}
+nav .nd{margin-left:auto;width:7px;height:7px;border-radius:50%;background:var(--axis);flex:none}
+nav .nd.on{background:var(--good)}nav .nd.err{background:var(--critical)}nav .nd.busy{background:var(--warning)}
+nav .badge{display:inline-block;min-width:18px;padding:0 5px;margin-left:auto;border-radius:9px;background:var(--critical);color:#fff;font-size:11px;line-height:18px;text-align:center}
 .spacer{flex:1}
 main{max-width:1320px;margin:0 auto;padding:22px 28px 60px;display:grid;gap:18px}
 .card{background:var(--surface-1);border:1px solid var(--border);border-radius:12px;padding:18px 20px;min-width:0}
@@ -138,6 +146,51 @@ a.btnlink:hover{background:var(--surface-2)}
 .split{display:grid;grid-template-columns:3fr 1fr;gap:16px}
 @media(max-width:1000px){.levels{grid-template-columns:1fr 1fr}.split{grid-template-columns:1fr}}
 .logo{width:28px;height:28px}
+/* ---------- module status grid ---------- */
+.mtiles{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.mthead{grid-column:1/-1;display:flex;align-items:center;gap:14px;color:var(--text-secondary)}.mthead b{color:var(--text-primary)}
+.mtbar{flex:1;height:6px;background:var(--surface-2);border-radius:3px;overflow:hidden}.mtbar>div{height:100%;background:linear-gradient(90deg,var(--good),#5be07a);border-radius:3px;transition:width .6s}
+.mtile{display:flex;align-items:center;gap:12px;padding:14px;border-radius:12px;background:var(--surface-1);border:1px solid var(--border);cursor:pointer;transition:transform .18s,box-shadow .18s,border-color .18s;position:relative;overflow:hidden}
+.mtile:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.35);border-color:rgba(255,255,255,.18)}
+.mtile:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--axis)}
+.mtile.on:before{background:var(--good)}.mtile.err:before{background:var(--critical)}.mtile.busy:before{background:var(--warning)}
+.mtic{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;font-size:20px;background:var(--surface-2);flex:none}
+.mtile.on .mtic{background:rgba(10,172,35,.14);box-shadow:0 0 0 1px rgba(10,172,35,.35) inset}
+.mtile.err .mtic{background:rgba(220,60,61,.14)}.mtile.off .mtic{filter:grayscale(1);opacity:.55}
+.mtx{flex:1;min-width:0}.mtn{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mts{font-size:12px;color:var(--text-secondary);display:flex;align-items:center;gap:6px}
+.mts i{width:7px;height:7px;border-radius:50%;background:var(--axis)}
+.mtile.on .mts{color:var(--good-text)}.mtile.on .mts i{background:var(--good);box-shadow:0 0 0 0 rgba(10,172,35,.6);animation:ping 2.4s infinite}
+.mtile.err .mts{color:var(--crit-text)}.mtile.err .mts i{background:var(--critical)}
+.mtile.busy .mts{color:var(--warning)}.mtile.busy .mts i{background:var(--warning);animation:blink 1s infinite}
+.card.flash{animation:flash 1.2s ease}
+/* ---------- motion ---------- */
+@keyframes ping{0%{box-shadow:0 0 0 0 rgba(10,172,35,.55)}70%{box-shadow:0 0 0 7px rgba(10,172,35,0)}100%{box-shadow:0 0 0 0 rgba(10,172,35,0)}}
+@keyframes blink{50%{opacity:.25}}
+@keyframes flash{0%,100%{box-shadow:none}30%{box-shadow:0 0 0 2px var(--series-1)}}
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes shimmer{from{background-position:-200px 0}to{background-position:200px 0}}
+@keyframes glow{0%,100%{filter:drop-shadow(0 0 0 currentColor)}50%{filter:drop-shadow(0 0 10px currentColor)}}
+@keyframes toastIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+section.enter>*,section.enter .modgrid>*,section.enter .mtiles>*{animation:rise .42s cubic-bezier(.2,.7,.2,1) both}
+section.enter>*:nth-child(2),section.enter .mtiles>*:nth-child(2){animation-delay:.04s}
+section.enter>*:nth-child(3),section.enter .mtiles>*:nth-child(3){animation-delay:.08s}
+section.enter>*:nth-child(4),section.enter .mtiles>*:nth-child(4){animation-delay:.12s}
+section.enter>*:nth-child(5),section.enter .mtiles>*:nth-child(5){animation-delay:.16s}
+section.enter .mtiles>*:nth-child(n+6){animation-delay:.2s}
+.hero svg.big.s-good{animation:glow 3.2s ease-in-out infinite}
+.progress>div{background:linear-gradient(90deg,var(--series-1) 0,#6fb3ff 50%,var(--series-1) 100%);background-size:200px 100%;animation:shimmer 1.4s linear infinite}
+.spin{display:inline-block;width:12px;height:12px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-2px}
+button.primary,button.ghost,button.danger,.chip,.lvl{transition:filter .15s,transform .1s,background .15s,border-color .15s}
+button.primary:hover{filter:brightness(1.12)}button.primary:active,button.ghost:active,button.danger:active{transform:scale(.97)}
+nav button{transition:background .15s,color .15s,box-shadow .2s}
+.card{transition:border-color .2s}
+.toast{animation:toastIn .25s ease}
+tr.clickable td,td{transition:background .15s}
+@media (prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}
+.pvrow{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:10px 0;border-bottom:1px solid var(--grid)}
+.pvh{font-size:12px;font-weight:600;color:var(--text-secondary);margin-top:16px}
 </style>
 </head>
 <body>
@@ -150,17 +203,22 @@ a.btnlink:hover{background:var(--surface-2)}
  <symbol id="i-shield-x" viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.4 9.3-8 11-4.6-1.7-8-6-8-11V5z" fill="currentColor" opacity=".15" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 9l6 6M15 9l-6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
 </svg>
 
-<header>
-  <img class="logo" src="/nav.png" alt="">
-  <div><h1>nAV</h1><div class="sub" id="hdrSub">connecting…</div></div>
+<aside>
+  <div class="brand"><img class="logo" src="/nav.png" alt="">nAV</div>
   <nav id="nav">
-    <button data-tab="overview" class="on">Overview</button>
-    <button data-tab="protection">Protection</button>
-    <button data-tab="scan">Scan</button>
-    <button data-tab="quarantine">Quarantine<span class="badge hidden" id="qBadge"></span></button>
-    <button data-tab="events">Events</button>
-    <button data-tab="settings">Settings</button>
+    <button data-tab="overview" class="on"><span class="ni">🏠</span>Overview</button>
+    <button data-tab="scan"><span class="ni">🔍</span>Scan</button>
+    <button data-tab="quarantine"><span class="ni">🗄</span>Quarantine<span class="badge hidden" id="qBadge"></span></button>
+    <button data-tab="events"><span class="ni">📋</span>Events</button>
+    <div class="navh">Protection</div>
+    <button data-tab="protection"><span class="ni">🛡</span>All protection</button>
+    <div id="navMods"></div>
+    <button data-tab="settings" class="bottom"><span class="ni">⚙</span>Settings<span class="badge hidden" id="updBadge" style="background:var(--series-1)">update</span></button>
   </nav>
+</aside>
+<div style="min-width:0">
+<header>
+  <div><h1 id="pgTitle">Overview</h1><div class="sub" id="hdrSub">connecting…</div></div>
   <div class="spacer"></div>
   <button class="bell" id="bell" title="Notifications"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span class="badge hidden" id="bellBadge"></span></button>
   <span id="hdrStatus"></span>
@@ -199,10 +257,10 @@ a.btnlink:hover{background:var(--surface-2)}
 
 <!-- ============ PROTECTION MODULES ============ -->
 <section data-page="protection" class="hidden" style="display:grid;gap:18px">
-  <div class="card"><div class="row" style="justify-content:space-between"><div><h2 style="margin:0 0 4px">Protection level</h2>
+  <div class="card protHead"><div class="row" style="justify-content:space-between"><div><h2 style="margin:0 0 4px">Protection level</h2>
   <div class="muted small">One click sets every protection setting below. Changing a setting by hand switches the level to <b>Custom</b>. The VPN is never changed by a level.</div></div>
   <div id="lvlCur" class="small"></div></div><div class="levels" id="levels"></div></div>
-  <div class="card"><div class="row" style="justify-content:space-between"><div><h2 style="margin:0 0 4px">Protection modules</h2>
+  <div class="card protHead"><div class="row" style="justify-content:space-between"><div><h2 style="margin:0 0 4px">Protection modules</h2>
   <div class="muted small">Turn on the protection you want. Modules that need extra software (like WireGuard for the VPN) download and verify it automatically when you switch them on.</div></div>
   <div id="modSummary" class="muted small"></div></div></div>
   <div class="modgrid" id="modGrid"></div>
@@ -280,6 +338,12 @@ a.btnlink:hover{background:var(--surface-2)}
 <!-- ============ SETTINGS ============ -->
 <section data-page="settings" class="hidden" style="display:grid;gap:18px">
   <div class="card">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">nAV updates</h2>
+      <div class="row"><span class="muted small">When a new version is out</span><select id="auMode"><option value="install">Install it automatically</option><option value="notify">Tell me</option><option value="off">Don't check</option></select></div></div>
+    <div id="auInfo" class="small" style="margin-top:10px"></div>
+    <div class="row" style="margin-top:12px"><button class="ghost" id="auCheck">Check for updates</button><button class="primary hidden" id="auInstall">Install update</button></div>
+  </div>
+  <div class="card">
     <h2>Signatures</h2>
     <div id="sigInfo" class="small"></div>
     <div class="row" style="margin-top:12px"><button class="primary" id="btnUpdate">Update now</button><span class="muted small" id="updLog"></span></div>
@@ -291,6 +355,7 @@ a.btnlink:hover{background:var(--surface-2)}
   </div>
 </section>
 </main>
+</div>
 <div class="toast" id="toast"></div>
 
 <script>
@@ -304,11 +369,18 @@ const when=t=>new Date(t*1000).toLocaleString([], {month:'short',day:'numeric',h
 const icon=(id,cls,text)=>'<span class="status '+cls+'"><svg><use href="#'+id+'"/></svg>'+esc(text)+'</span>';
 const api=(p,b)=>fetch(p,b?{method:'POST',headers:{'Content-Type':'application/json','X-Akeso':'1'},body:JSON.stringify(b)}:{}).then(r=>r.json());
 function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',4000)}
-let S=null, TAB='overview', EVK='', selScan=null;
+let S=null, TAB='overview', MODPAGE='', EVK='', selScan=null;
 
-/* ---------- tabs ---------- */
-$('#nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;TAB=b.dataset.tab;$$('#nav button').forEach(x=>x.classList.toggle('on',x===b));
-  $$('[data-page]').forEach(p=>p.classList.toggle('hidden',p.dataset.page!==TAB));refreshTab()};
+/* ---------- tabs (sidebar) ---------- */
+// modules with a big UI get their own sidebar page; the rest stay on "All protection"
+const OWNPAGE={web:'Web Protection',firewall:'Firewall',vpn:'VPN',ransomware:'Ransomware',exploit:'Exploit Protection',patch:'Software & Updates',registry:'Registry Defender',identity:'Identity Protection',privacy:'Privacy Controls',ai:'AI Defence',tools:'System Tools'};
+const NAVICON={web:'🌐',ransomware:'🔒',exploit:'🧱',patch:'📦',firewall:'🔥',tools:'🧰',identity:'🪪',privacy:'👁',vpn:'🔑',registry:'🗝',ai:'🤖'};
+$('#navMods').innerHTML=Object.entries(OWNPAGE).map(([k,n])=>'<button data-tab="protection" data-m="'+k+'"><span class="ni">'+NAVICON[k]+'</span>'+esc(n)+'<span class="nd" id="nd-'+k+'"></span></button>').join('');
+$('#nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;TAB=b.dataset.tab;MODPAGE=b.dataset.m||'';$$('#nav button').forEach(x=>x.classList.toggle('on',x===b));
+  $('#pgTitle').textContent=[...b.childNodes].find(n=>n.nodeType===3).textContent;
+  $$('.protHead').forEach(c=>c.classList.toggle('hidden',!!MODPAGE));
+  $$('[data-page]').forEach(p=>{p.classList.toggle('hidden',p.dataset.page!==TAB);if(p.dataset.page===TAB){p.classList.remove('enter');void p.offsetWidth;p.classList.add('enter');clearTimeout(p._en);p._en=setTimeout(()=>p.classList.remove('enter'),900)}});if(TAB==='protection'){$('#modGrid').innerHTML='';DIRTY={};loadModules(true)}else refreshTab()};
+const goMod=id=>$('#nav [data-m="'+id+'"]').click();
 function refreshTab(){({overview:loadOverview,protection:loadModules,scan:loadScans,quarantine:loadQuarantine,events:loadEvents,settings:loadSettings})[TAB]()}
 
 /* ---------- state (every 2s) ---------- */
@@ -318,6 +390,8 @@ async function loadState(){
   const protectedNow=rt.enabled&&rt.active;
   $('#hdrSub').textContent='Agent v'+S.version+' · up '+dur(S.uptime)+(S.admin?'':' · not elevated');
   $('#hdrStatus').innerHTML=protectedNow?icon('i-ok','s-good','Protected'):rt.enabled?icon('i-warn','s-warning','Paused'):icon('i-bad','s-critical','Real-time protection off');
+  Object.entries(S.modules||{}).forEach(([k,v])=>{const d=$('#nd-'+k);if(d)d.className='nd'+(v.error?' err':v.running?' on':v.enabled||v.busy?' busy':'')});
+  $('#updBadge').classList.toggle('hidden',!S.app_update_available);
   const qb=$('#qBadge'); qb.textContent=S.quarantine_count; qb.classList.toggle('hidden',!S.quarantine_count);
   const bb=$('#bellBadge'); bb.textContent=S.notifications_unread>99?'99+':S.notifications_unread; bb.classList.toggle('hidden',!S.notifications_unread);
   let b='';
@@ -327,6 +401,9 @@ async function loadState(){
   $('#banners').innerHTML=b;
   if(TAB==='overview') renderOverviewState();
   if(TAB==='protection'&&LVL&&S.level!==LVL.current) renderLevels();
+  // a manual scan started outside this window (right-click > Scan with nAV): show it
+  const sc=S.scan;if(sc&&sc.state==='running'&&sc.kind==='manual'&&loadState.seen!==undefined&&sc.id!==loadState.seen&&TAB!=='scan')$('#nav [data-tab=scan]').click();
+  loadState.seen=sc?sc.id:null;
   if(TAB==='scan') renderScanProgress();
 }
 
@@ -356,7 +433,7 @@ function renderOverviewState(){
     ['Scheduled scans & updates', true, 'quick daily · full weekly · updates every few hours'],
     ['Kernel minifilter (pre-execution blocking)', S.driver&&S.driver.connected, S.driver&&S.driver.loaded?(S.driver.connected?'connected · '+fmt(S.driver.requests)+' image loads checked · '+fmt(S.driver.blocked)+' blocked':'loaded, agent not connected'):'not installed (see driver\\README.md)'],
   ];
-  const MN={realtime:'Real-Time Protection',malware:'Malware Protection',web:'Web Protection',ransomware:'Ransomware Protection',exploit:'Exploit Protection',patch:'Software & Updates',firewall:'Firewall',tools:'System Tools',identity:'Identity Protection',vpn:'VPN'};
+  const MN={realtime:'Real-Time Protection',malware:'Malware Protection',web:'Web Protection',ransomware:'Ransomware Protection',exploit:'Exploit Protection',patch:'Software & Updates',firewall:'Firewall',tools:'System Tools',identity:'Identity Protection',privacy:'Privacy Controls',vpn:'VPN',registry:'Registry Defender',ai:'AI Defence'};
   const LN={off:'No protection',normal:'Normal',hardcore:'Hardcore',pentagon:'Pentagon',custom:'Custom'};comp.unshift(['Protection level', S.level&&S.level!=='off', LN[S.level]||'-']);Object.entries(S.modules||{}).forEach(([k,v])=>{if(k!=='realtime')comp.push([MN[k]+' module',v.running&&!v.error,v.error?('error: '+v.error):v.running?'on':v.enabled?'starting':'off - turn on in Protection tab'])});
   $('#components').innerHTML='<table>'+comp.map(c=>'<tr><td>'+(c[1]?icon('i-ok','s-good',''):icon('i-warn','s-warning',''))+' '+esc(c[0])+'</td><td class="muted small">'+esc(c[2])+'</td></tr>').join('')+'</table>';
 }
@@ -432,7 +509,8 @@ $('#dDelete').onclick=async()=>{if(!selScan||!confirm('Remove this scan from his
 async function loadQuarantine(){
   const [q,al]=await Promise.all([api('/api/quarantine'),api('/api/allowlist')]);
   $('#qList').innerHTML=!q.length?'<div class="empty">'+icon('i-ok','s-good','Quarantine is empty')+'</div>':
-    '<table><tr><th>When</th><th>Detection</th><th>Original location</th><th class="num">Size</th><th></th></tr>'+q.sort((a,b)=>b.timestamp-a.timestamp).map(x=>'<tr><td style="white-space:nowrap">'+when(x.timestamp)+'</td><td>'+icon('i-bad','s-critical',x.malware_name)+'</td><td class="mono">'+esc(x.original_path)+'<div class="muted">sha256 '+esc(x.sha256.slice(0,16))+'…</div></td><td class="num">'+bytes(x.file_size)+'</td><td style="white-space:nowrap"><button class="link" data-act="restore" data-id="'+esc(x.id)+'">Restore</button><button class="link" style="color:var(--crit-text)" data-act="qdelete" data-id="'+esc(x.id)+'">Delete</button></td></tr>').join('')+'</table>';
+    '<table><tr><th>When</th><th>Detection</th><th>Original location</th><th class="num">Size</th><th></th></tr>'+q.sort((a,b)=>b.timestamp-a.timestamp).map(x=>'<tr><td style="white-space:nowrap">'+when(x.timestamp)+'</td><td>'+icon('i-bad','s-critical',x.malware_name)+'</td><td class="mono">'+esc(x.original_path)+'<div class="muted">sha256 '+esc(x.sha256.slice(0,16))+'…</div><div id="fp-'+esc(x.id)+'"></div></td><td class="num">'+bytes(x.file_size)+'</td><td style="white-space:nowrap"><button class="link" data-act="restore" data-id="'+esc(x.id)+'">Restore</button><button class="link" style="color:var(--crit-text)" data-act="qdelete" data-id="'+esc(x.id)+'">Delete</button></td></tr>').join('')+'</table>';
+  if(q.length)api('/api/quarantine/fp').then(fp=>Object.entries(fp).forEach(([id,why])=>{const el=document.getElementById('fp-'+id);if(el)el.innerHTML='<span class="rk medium">likely false positive</span> <span class="muted small">'+esc(why)+' - restore it if you trust it</span>'}));
   $('#allowList').innerHTML=!al.length?'<div class="empty">No allowed files.</div>':
     '<table><tr><th>Added</th><th>File</th><th>SHA-256</th><th>Note</th><th></th></tr>'+al.map(a=>'<tr><td style="white-space:nowrap">'+when(a.ts)+'</td><td class="mono">'+esc(a.path)+'</td><td class="mono muted">'+esc(a.sha256.slice(0,20))+'…</td><td class="muted small">'+esc(a.note)+'</td><td><button class="link" data-act="unallow" data-sha="'+esc(a.sha256)+'">Remove</button></td></tr>').join('')+'</table>';
 }
@@ -446,7 +524,22 @@ async function loadEvents(){
 
 /* ---------- settings ---------- */
 let CFG=null;
+function renderAppUpdate(u){
+  $('#auMode').value=u.mode;const busy=u.state==='downloading'||u.state==='installing';
+  $('#auInfo').innerHTML='Installed: <b>nAV '+esc(u.current)+'</b>'+(u.latest?' · latest on GitHub: <b>'+esc(u.latest)+'</b>':'')+(u.checked?' · checked '+ago(u.checked):'')+
+    (u.available?' <span class="rk medium">update available</span>':u.latest?' <span class="rk none">up to date</span>':'')+
+    (u.state==='downloading'?'<div class="progress"><div style="width:'+u.progress+'%"></div></div><span class="muted">Downloading '+u.progress+'%</span>':'')+
+    (u.state==='installing'?'<div class="s-warning" style="margin-top:6px">Installing - nAV restarts in about a minute…</div>':'')+
+    (u.error?'<div class="s-critical" style="margin-top:6px">'+esc(u.error)+'</div>':'')+
+    (!u.installed?'<div class="muted" style="margin-top:6px">Running from source - updates only apply to an installed nAV.</div>':'')+
+    (u.available&&u.notes?'<details class="more"><summary>What\'s new in '+esc(u.latest)+'</summary><pre class="small" style="white-space:pre-wrap">'+esc(u.notes)+'</pre><a href="'+esc(u.url)+'" target="_blank" rel="noopener">Release page</a></details>':'');
+  $('#auInstall').classList.toggle('hidden',!(u.available&&u.installed));$('#auInstall').disabled=$('#auCheck').disabled=busy;
+  if(busy&&TAB==='settings')setTimeout(async()=>renderAppUpdate(await api('/api/app/update')),1500)}
+$('#auCheck').onclick=async()=>{$('#auCheck').disabled=true;$('#auCheck').textContent='Checking…';const u=await api('/api/app/update',{action:'check'});$('#auCheck').textContent='Check for updates';renderAppUpdate(u);toast(u.error?u.error:u.newer?'nAV '+u.latest+' is available':'nAV is up to date')};
+$('#auInstall').onclick=async()=>{if(!confirm('Install the nAV update now? Protection restarts for about a minute.'))return;await api('/api/app/update',{action:'install'});setTimeout(async()=>renderAppUpdate(await api('/api/app/update')),500)};
+$('#auMode').onchange=async e=>{await api('/api/config',{app_update:{mode:e.target.value}});toast('✓ Saved')};
 async function loadSettings(){
+  api('/api/app/update').then(renderAppUpdate);
   CFG=await api('/api/config');const st=S&&S.signatures.status||{},src=st.sources||{},u=await api('/api/update');
   $('#sigInfo').innerHTML=st.finished?'<table><tr><td>Database version</td><td class="mono">'+esc(st.version)+' · '+bytes(st.size)+' · built '+when(st.finished)+' in '+st.seconds+'s</td></tr>'+
     '<tr><td>VirusShare MD5 hashes</td><td>'+fmt(src.virusshare_md5)+'</td></tr><tr><td>MalwareBazaar SHA-256</td><td>'+fmt(src.malwarebazaar_sha256)+(CFG.signatures.malwarebazaar_auth_key?'':' <span class="muted">(add a free Auth-Key below to enable)</span>')+'</td></tr>'+
@@ -466,7 +559,7 @@ async function loadSettings(){
    '<div>Heuristic alerts</div><div class="row"><span class="muted small">Auto-quarantine when score ≥</span><input type="number" id="s_hq" value="'+a.quarantine_heuristic_min_score+'" style="width:80px"><span class="muted small">(0 = never, just alert)</span></div>'+
    '<div class="h">Notifications</div>'+
    '<div>Pop-up alerts</div><div>'+chk('s_notify',a.notify&&(CFG.notifications||{}).popups!==false,'Show Windows pop-up notifications')+'</div>'+
-   '<div>Alert me about</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">'+Object.entries({threats:'Threats found / blocked',scans:'Scans started &amp; finished',updates:'Signature updates',modules:'Modules turned on/off',protection:'Protection paused / resumed, driver',web:'Blocked websites',vpn:'VPN connected / disconnected'}).map(([k,l])=>chk('n_'+k,(CFG.notifications||{})[k]!==false,l)).join('')+'</div>'+
+   '<div>Alert me about</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">'+Object.entries({threats:'Threats found / blocked',scans:'Scans started &amp; finished',updates:'Signature updates',modules:'Modules turned on/off',protection:'Protection paused / resumed, driver',web:'Blocked websites',vpn:'VPN connected / disconnected',privacy:'Remote access programs, webcam use',ai:'AI skills &amp; permissions'}).map(([k,l])=>chk('n_'+k,(CFG.notifications||{})[k]!==false,l)).join('')+'</div>'+
    '<div class="h">App</div>'+
    '<div>Startup</div><div>'+chk('s_splash',(CFG.ui||{}).splash_on_startup!==false,'Show the nAV splash screen when Windows starts')+'</div>'+
    '<div class="h">Scanning</div>'+
@@ -490,7 +583,7 @@ $('#btnSave').onclick=async()=>{const lines=id=>$(id).value.split('\n').map(s=>s
     scan:{heuristic_level:+$('#s_hl').value,archives:$('#s_arc').checked,packed:$('#s_pack').checked,max_file_mb:+$('#s_max').value||200},
     schedule:{quick_scan_time:$('#s_qt').value,full_scan_day:$('#s_fd').value,full_scan_time:$('#s_ft').value,update_every_hours:+$('#s_up').value||0},
     signatures:{yara_forge:$('#s_yf').checked,virusshare_lists:+$('#s_vs').value||0,malwarebazaar_auth_key:$('#s_mb').value.trim()},
-    notifications:Object.assign({popups:$('#s_notify').checked},Object.fromEntries(['threats','scans','updates','modules','protection','web','vpn'].map(k=>[k,$('#n_'+k).checked]))),
+    notifications:Object.assign({popups:$('#s_notify').checked},Object.fromEntries(['threats','scans','updates','modules','protection','web','vpn','privacy','ai'].map(k=>[k,$('#n_'+k).checked]))),
     ui:{splash_on_startup:$('#s_splash').checked}});
   toast(r.error?'⚠ Settings NOT saved: '+r.error:r._ok===false?'⚠ These settings did not save: '+r._unsaved.join(', '):'✓ Settings saved - applying now');
   $('#saveMsg').innerHTML=r.error||r._ok===false?'<span class="s-critical">⚠ Not saved</span>':'<span class="s-good">✓ Saved '+new Date().toLocaleTimeString()+'</span>';loadState()};
@@ -532,7 +625,7 @@ window.addEventListener('resize',()=>{clearTimeout(window._rz);window._rz=setTim
 
 /* ---------- protection modules ---------- */
 let MODS=[], MODOPEN={}, DIRTY={}, SAVEST={};
-const MODICON={realtime:'⚡',malware:'🛡',web:'🌐',ransomware:'🔒',exploit:'🧱',patch:'📦',firewall:'🔥',tools:'🧰',identity:'🪪',vpn:'🔑'};
+const MODICON={realtime:'⚡',malware:'🛡',web:'🌐',ransomware:'🔒',exploit:'🧱',patch:'📦',firewall:'🔥',tools:'🧰',identity:'🪪',privacy:'👁',vpn:'🔑',registry:'🗝',ai:'🤖'};
 /* ---------- protection levels ---------- */
 let LVL=null;
 const LVLC={off:'#8a8a8a',normal:'#0ca30c',hardcore:'#f08c00',pentagon:'#dc3c3d'}, LVLI={off:'○',normal:'🛡',hardcore:'🔥',pentagon:'🏛'};
@@ -563,12 +656,20 @@ async function loadModules(force){
   const on=MODS.filter(m=>m.running).length;
   $('#modSummary').textContent=on+' of '+MODS.length+' modules on';
   $$('#modGrid details').forEach(d=>MODOPEN[d.dataset.k]=d.open);
-  $('#modGrid').innerHTML=MODS.map(modCard).join('');
+  $('#modGrid').innerHTML=MODPAGE?MODS.filter(m=>m.id===MODPAGE).map(modCard).join(''):modTiles(MODS)+MODS.filter(m=>!OWNPAGE[m.id]).map(modCard).join('');
   $$('#modGrid details').forEach(d=>{if(MODOPEN[d.dataset.k])d.open=true});
-  const web=MODS.find(m=>m.id==='web');if(web&&web.running)refreshDnsLog();
-  const pm=MODS.find(m=>m.id==='patch');if(pm&&pm.running)refreshPatch();
-  const fwm=MODS.find(m=>m.id==='firewall');if(fwm&&fwm.running)refreshFw();
+  const shown=id=>{const m=MODS.find(x=>x.id===id);return m&&m.running&&MODPAGE===id};
+  if(shown('web'))refreshDnsLog();
+  if(shown('patch'))refreshPatch();
+  if(shown('firewall'))refreshFw();
 }
+function modTiles(ms){
+  const st=m=>m.busy?['busy',m.busy+'…']:m.error?['err',m.enabled?'Needs attention':'Off']:m.running?['on','Protected']:m.enabled?['busy','Starting…']:['off','Off'];
+  const on=ms.filter(m=>m.running&&!m.error).length;
+  return '<div class="mtiles"><div class="mthead"><div><b>'+on+' of '+ms.length+'</b> modules active</div><div class="mtbar"><div style="width:'+Math.round(100*on/ms.length)+'%"></div></div></div>'+
+    ms.map(m=>{const [c,t]=st(m);return '<div class="mtile '+c+'" data-act="'+(OWNPAGE[m.id]?'go':'goc')+'" data-id="'+m.id+'" title="'+esc(m.summary)+'">'+
+      '<div class="mtic">'+(MODICON[m.id]||'•')+'</div><div class="mtx"><div class="mtn">'+esc(m.name)+'</div><div class="mts"><i></i>'+esc(t)+'</div></div>'+
+      '<label class="switch" title="Turn '+esc(m.name)+(m.enabled?' off':' on')+'"><input type="checkbox" data-mod="'+m.id+'" '+(m.enabled?'checked':'')+(m.busy?' disabled':'')+'><span></span></label></div>'}).join('')+'</div>'}
 function modPill(m){
   if(m.busy) return '<span class="pill busy">'+esc(m.busy)+'…</span>';
   if(m.error) return '<span class="pill err">'+(m.enabled?'Error':'Off')+'</span>';
@@ -577,14 +678,16 @@ function modPill(m){
   return '<span class="pill">Off</span>';
 }
 function modCard(m){
-  const wide=['web','ransomware','exploit','vpn','patch','firewall','tools','identity'].includes(m.id)&&m.running;
+  const wide=!!MODPAGE, compact=!MODPAGE&&OWNPAGE[m.id];
   let h='<div class="card mod'+(wide?' wide':'')+'" id="mod-'+m.id+'"><div class="modhead"><div class="ic">'+(MODICON[m.id]||'•')+'</div><div style="flex:1;min-width:0"><div class="row"><h2>'+esc(m.name)+'</h2>'+modPill(m)+'<span id="savest-'+m.id+'" style="margin-left:auto">'+saveBadge(m.id)+'</span></div><div class="muted small">'+esc(m.summary)+'</div></div>'+
     '<label class="switch" title="Turn '+esc(m.name)+(m.enabled?' off':' on')+'"><input type="checkbox" data-mod="'+m.id+'" '+(m.enabled?'checked':'')+(m.busy?' disabled':'')+'><span></span></label></div>';
   if(m.error) h+='<div class="banner crit" style="margin-top:12px"><svg class="s-critical"><use href="#i-bad"/></svg><div>'+esc(m.error)+'</div></div>';
+  if(compact) return h+'<div class="row" style="margin-top:12px"><button class="ghost" data-act="go" data-id="'+m.id+'">Open '+esc(OWNPAGE[m.id])+' →</button></div></div>';
   if(m.software&&m.software.length) h+='<div class="modsec"><h3>Software</h3>'+m.software.map(s=>'<div class="sw"><span>'+(s.installed?icon('i-ok','s-good',''):icon('i-info','s-info',''))+' '+esc(s.name)+'</span><span class="muted">'+esc(s.detail||(s.installed?'installed':'not installed'))+'</span></div>').join('')+'</div>';
   const r=(MODR[m.id]||(()=>''))(m);
   return h+r+'</div>';
 }
+const AIF={f:'risky',q:''};
 const kv4=items=>'<div class="kv4">'+items.map(([k,v])=>'<div><div class="k">'+esc(k)+'</div><div class="v">'+v+'</div></div>').join('')+'</div>';
 const sel=(id,opts,cur)=>'<select id="'+id+'">'+opts.map(([v,l])=>'<option value="'+esc(v)+'"'+(v===cur?' selected':'')+'>'+esc(l)+'</option>').join('')+'</select>';
 const chk=(id,label,on)=>'<label class="opt"><input type="checkbox" id="'+id+'"'+(on?' checked':'')+'> '+esc(label)+'</label>';
@@ -707,11 +810,53 @@ const MODR={
          (e.breaches.length?'<details class="more" data-k="idb-'+esc(e.email)+'"><summary class="small">Show breaches</summary>'+e.breaches.map(b=>'<div style="padding:6px 0;border-bottom:1px solid var(--grid)"><b>'+esc(b.name)+'</b> <span class="muted small">'+esc(b.domain)+' · '+esc(b.date)+(b.records?' · '+fmt(b.records)+' accounts':'')+'</span><div class="small">Exposed: '+b.data.map(d=>'<span class="'+(d==='Passwords'?'s-critical':'')+'">'+esc(d)+'</span>').join(', ')+'</div><div class="muted small">'+esc(b.details)+'</div></div>').join('')+'</details>':'')+'</div>').join('')+
        ((s.advice||[]).length?'<div class="banner warn" style="margin-top:10px"><svg class="s-warning"><use href="#i-warn"/></svg><div><b>What to do</b>'+s.advice.map(a=>'<div class="small"><b>'+esc(a.data)+':</b> '+esc(a.do)+'</div>').join('')+'</div></div>':'')+'</div>';
      h+='<div class="modsec"><h3>Has my password leaked?</h3><div class="row"><input type="password" id="idPw" placeholder="Type a password" style="width:260px" autocomplete="new-password"><button class="primary" data-act="id-pw">Check</button><span id="idPwOut" class="small"></span></div><div class="muted small" style="margin-top:4px">Only the first 5 characters of the password\'s SHA-1 hash leave this PC (Have I Been Pwned k-anonymity). The password is never sent or saved.</div></div>';
-     h+='<div class="modsec"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Privacy on this PC</h3><button class="primary" data-act="id-privall">Apply all</button></div>'+(s.privacy||[]).map(p=>'<label class="opt" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" data-pv="'+esc(p.id)+'"'+(p.on?' checked':'')+'><span><b>'+esc(p.title)+'</b><div class="muted small">'+esc(p.desc)+'</div></span></label>').join('')+
-       '<div class="small muted" style="margin-top:8px">More: <a href="https://haveibeenpwned.com/" target="_blank" rel="noopener">Have I Been Pwned</a> · <a href="https://myactivity.google.com/results-about-you" target="_blank" rel="noopener">Google "Results about you"</a> · <a href="https://account.microsoft.com/privacy" target="_blank" rel="noopener">Microsoft privacy dashboard</a></div></div>';
    }
    h+='<details class="more" data-k="idset"><summary>Settings</summary><div class="setgrid" style="margin-top:10px"><div>Check every</div><div class="row"><input type="number" id="idEvery" min="6" max="168" value="'+(c.check_every_hours||24)+'" style="width:80px"><span class="muted small">hours</span></div><div></div><div><button class="primary" data-act="id-save">Save</button></div></div></details>';
    return h},
+ registry(m){const s=m.status||{};if(!m.running)return '';
+   const loc=l=>{const [k,v]=l.split('|');return '<span class="mono small">'+esc(k.replace('SOFTWARE\\Microsoft\\Windows\\CurrentVersion','…').replace('SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion','…NT'))+'</span> <b>'+esc(v||'(default)')+'</b>'};
+   const val=v=>v?esc(Array.isArray(v[1])?v[1].join(' | '):String(v[1])).slice(0,140):'<span class="muted">(none)</span>';
+   const AB={reverted:['blocked','Blocked & undone'],blocked:['blocked','Malware removed'],'new':['medium','New'],changed:['medium','Changed'],removed:['low','Removed'],'removed-by-you':['low','Removed by you'],allowed:['allowed','Allowed'],undone:['low','Undone'],'revert-failed':['critical','Could not undo']};
+   const CT={autostart:'Startup',hijack:'Hijack point',tamper:'Security setting'};
+   let h='<div class="modsec">'+kv4([['Watched values',fmt(s.values)],['Startup programs',fmt((s.startup||[]).length)],['Attacks blocked','<span class="'+(s.blocked?'s-critical':'s-good')+'">'+fmt(s.blocked)+'</span>'],
+     ['Mode','<select data-rgmode="1"><option value="protect"'+(s.mode==='protect'?' selected':'')+'>Protect - undo attacks</option><option value="alert"'+(s.mode==='alert'?' selected':'')+'>Alert only</option></select>']])+'</div>';
+   h+='<div class="modsec"><h3>Recent registry changes</h3>'+((s.changes||[]).length?'<div class="scroll"><table><tr><th>When</th><th>What</th><th>Where</th><th>Before → after</th><th>Result</th><th></th></tr>'+s.changes.map(c=>{const ab=AB[c.action]||['low',c.action];
+     return '<tr><td class="small" style="white-space:nowrap">'+ago(c.t)+'</td><td class="small">'+(CT[c.cat]||c.cat)+'</td><td>'+loc(c.loc)+(c.detection?'<div class="s-critical small">'+esc(c.detection)+'</div>':'')+'</td><td class="small mono" style="max-width:340px;overflow-wrap:anywhere">'+val(c.old)+' → '+val(c.new)+'</td><td><span class="rk '+ab[0]+'">'+ab[1]+'</span></td><td style="white-space:nowrap">'+
+       (['reverted','blocked'].includes(c.action)?'<button class="link" data-act="rg-allow" data-id="'+c.id+'">Allow</button>':['new','changed','removed-by-you'].includes(c.action)?'<button class="link" data-act="rg-revert" data-id="'+c.id+'">'+(c.action==='new'?'Remove':'Undo')+'</button>':'')+'</td></tr>'}).join('')+'</table></div>':'<div class="empty">✓ No changes since Registry Defender started watching.</div>')+'</div>';
+   h+='<div class="modsec"><h3>Programs that start with Windows</h3>'+((s.startup||[]).length?'<table><tr><th>Name</th><th>Command</th><th>Registry</th><th></th></tr>'+s.startup.map(x=>'<tr><td><b>'+esc(x.name)+'</b></td><td class="mono small" style="overflow-wrap:anywhere">'+esc(x.command).slice(0,160)+'</td><td class="small muted">'+esc(x.where)+'</td><td><button class="link" style="color:var(--crit-text)" data-act="rg-rm" data-loc="'+esc(x.loc)+'" data-n="'+esc(x.name)+'">Remove</button></td></tr>').join('')+'</table>':'<div class="empty">No startup programs in the registry.</div>')+'</div>';
+   return h},
+ ai(m){const s=m.status||{};if(!m.running)return '';const N=s.names||{};
+   const items=(s.items||[]).filter(i=>(AIF.f==='all'||(AIF.f==='risky'?(i.risk==='medium'||i.risk==='high')&&!i.trusted:AIF.f==='trusted'?i.trusted:i.kind===AIF.f))&&(!AIF.q||(i.name+' '+i.description+' '+i.path).toLowerCase().includes(AIF.q.toLowerCase())));
+   const RK={high:'critical',medium:'medium',low:'low',none:'none'};
+   let h='<div class="modsec">'+kv4([['AI tools found',fmt((s.tools||[]).length)],['Skills, agents & rules',fmt((s.items||[]).length)],['Need a look','<span class="'+(s.risky?'s-warning':'s-good')+'">'+fmt(s.risky)+'</span>'],['MCP servers',fmt((s.mcp||[]).length)]])+
+     '<div class="row" style="margin-top:10px"><button class="primary" data-act="ai-scan"'+(s.scanning?' disabled':'')+'>'+(s.scanning?'<span class="spin"></span> Scanning…':'Scan now')+'</button>'+(s.chops?'<button class="ghost" data-act="ai-chops">Open Chops</button>':'')+'<span class="muted small">'+(s.checked?'Checked '+ago(s.checked):'Not checked yet')+' · uses the same skill locations as Chops'+(s.chops?' (installed)':'')+'</span></div></div>';
+   h+='<div class="modsec"><h3>AI tools on this PC</h3><div class="chips">'+(s.tools||[]).map(t=>'<span class="chip" title="'+esc(t.cli||'')+'">'+esc(t.name)+(t.items?' <span class="muted">· '+t.items+'</span>':'')+'</span>').join('')+'</div></div>';
+   const pr=(s.perms||[]).slice().sort((a,b)=>({high:0,medium:1,low:2}[a.risk])-({high:0,medium:1,low:2}[b.risk]));
+   h+='<div class="modsec"><h3>Permissions &amp; risky settings</h3>'+(pr.length?'<table>'+pr.map(p=>'<tr><td style="width:90px"><span class="rk '+(RK[p.risk]||'low')+'">'+p.risk+'</span></td><td class="small"><b>'+esc(p.tool)+'</b> - '+esc(p.msg)+'<div class="muted mono" style="font-size:11px">'+esc(p.detail)+'</div></td></tr>').join('')+'</table>':'<div class="empty">✓ No risky permissions found.</div>')+'</div>';
+   h+='<div class="modsec"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Skills, agents &amp; rules</h3><div class="row">'+sel('aiF',[['risky','Need a look'],['all','All'],['skill','Skills'],['agent','Agents'],['rule','Rules'],['trusted','Trusted']],AIF.f)+'<input type="text" id="aiQ" placeholder="Search…" value="'+esc(AIF.q)+'" style="width:170px"></div></div>'+
+     (items.length?'<div class="scroll" style="max-height:560px;margin-top:8px"><table><tr><th>Name</th><th>Used by</th><th>Risk</th><th></th></tr>'+items.slice(0,300).map(i=>'<tr><td><b>'+esc(i.name)+'</b> <span class="muted small">'+i.kind+(i.scripts?' · '+i.scripts+' script(s)':'')+'</span><div class="muted small">'+esc(i.description).slice(0,160)+'</div><div class="mono muted" style="font-size:11px">'+esc(i.path)+'</div>'+
+       (i.findings.length?'<details class="more" data-k="aif-'+i.id+'"><summary class="small">'+i.findings.length+' finding(s)</summary>'+i.findings.map(f=>'<div class="small" style="margin:4px 0"><b>'+esc(f.msg)+'</b>'+(f.excerpt?'<div class="mono muted" style="font-size:11px;overflow-wrap:anywhere">“'+esc(f.excerpt)+'”</div>':'')+'</div>').join('')+'</details>':'')+'</td>'+
+       '<td class="small">'+i.tools.map(t=>esc(N[t]||t)).join(', ')+'</td><td style="white-space:nowrap">'+(i.trusted?'<span class="rk allowed">trusted</span>':'<span class="rk '+RK[i.risk]+'">'+(i.risk==='none'?'clean':i.risk)+'</span>')+'</td>'+
+       '<td style="white-space:nowrap">'+(i.trusted?'<button class="link" data-act="ai-untrust" data-id="'+i.id+'">Untrust</button>':i.risk!=='none'?'<button class="link" data-act="ai-trust" data-id="'+i.id+'">Trust</button>':'')+' <button class="link" style="color:var(--crit-text)" data-act="ai-disable" data-id="'+i.id+'" data-n="'+esc(i.name)+'">Disable</button> <button class="link" data-act="pv-reveal" data-p="'+esc(i.path)+'">Show</button></td></tr>').join('')+'</table></div>':'<div class="empty">'+(AIF.f==='risky'?'✓ Nothing needs a look.':'Nothing matches.')+'</div>')+'</div>';
+   h+='<div class="modsec"><h3>MCP servers (tools the AI can call)</h3>'+((s.mcp||[]).length?'<table><tr><th>Server</th><th>Tool</th><th>Runs</th><th>Risk</th></tr>'+s.mcp.map(x=>'<tr'+(x.disabled?' style="opacity:.55"':'')+'><td><b>'+esc(x.name)+'</b></td><td class="small">'+esc(x.tool)+'</td><td class="mono small" style="overflow-wrap:anywhere">'+esc(x.command).slice(0,140)+(x.notes.length?'<div class="small" style="font-family:var(--font)">'+x.notes.map(esc).join(' · ')+'</div>':'')+'</td><td><span class="rk '+(RK[x.risk]||'low')+'">'+x.risk+'</span></td></tr>').join('')+'</table>':'<div class="empty">No MCP servers configured.</div>')+'</div>';
+   if((s.disabled||[]).length)h+='<div class="modsec"><h3>Disabled by nAV</h3><table>'+s.disabled.map(d=>'<tr><td><b>'+esc(d.name)+'</b> <span class="muted small">'+d.kind+'</span><div class="mono muted" style="font-size:11px">'+esc(d.path)+'</div></td><td class="small">'+ago(d.t)+'</td><td><button class="link" data-act="ai-restore" data-k="'+d.key+'">Restore</button></td></tr>').join('')+'</table></div>';
+   return h},
+ privacy(m){const s=m.status||{},c=m.settings||{};if(!m.running)return '';
+   const sw=(attrs,on)=>'<label class="switch"><input type="checkbox" '+attrs+(on?' checked':'')+'><span></span></label>';
+   const item=(t,d,ctl)=>'<div class="pvrow"><div><b>'+esc(t)+'</b><div class="muted small">'+esc(d)+'</div></div>'+ctl+'</div>';
+   const pv=s.privacy||[],on=pv.filter(p=>p.on).length,groups={};pv.forEach(p=>(groups[p.group]=groups[p.group]||[]).push(p));
+   let h='<div class="modsec"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Windows privacy settings</h3><span class="small '+(on?'s-warning':'s-good')+'">'+(on?on+' privacy-impacting feature'+(on>1?'s are':' is')+' on':'✓ All privacy-impacting features are off')+'</span></div>'+
+     item('Disable all privacy-impacting features','Turn off all Windows settings that may show ads, personalize content, or track your activity','<button class="primary" data-act="pv-all"'+(on?'':' disabled')+'>Disable all</button>')+
+     Object.entries(groups).map(([g,ps])=>'<div class="pvh">'+esc(g)+'</div>'+ps.map(p=>item(p.title,p.desc,sw('data-pv2="'+esc(p.id)+'"',p.on))).join('')).join('')+'</div>';
+   const rm=s.remote||[];
+   h+='<div class="modsec"><h3>Remote desktop programs</h3>'+item('Remote access programs monitoring','Alert about any Remote Desktop programs found on the device',sw('data-pvset="remote_monitor"',c.remote_monitor!==false))+
+     (c.remote_monitor===false?'':rm.length?'<table style="margin-top:8px"><tr><th>Program</th><th>Publisher</th><th>Status</th><th>Alert</th><th></th></tr>'+rm.map(r=>'<tr><td><b>'+esc(r.name)+'</b>'+(r.version?' <span class="muted small">'+esc(r.version)+'</span>':'')+'</td><td class="small">'+esc(r.publisher)+'</td><td class="small">'+(r.running.length?'<span class="s-warning">● Running</span>':'')+(r.installed?(r.running.length?' · ':'')+'Installed':r.running.length?' (portable)':'')+'</td><td>'+sw('data-rma="'+esc(r.id)+'"',r.alert)+'</td><td style="white-space:nowrap">'+(r.running.length?'<button class="ghost" data-act="pv-rstop" data-id="'+esc(r.id)+'" data-n="'+esc(r.name)+'">Stop</button> ':'')+(r.installed?'<button class="danger" data-act="pv-runi" data-id="'+esc(r.id)+'" data-n="'+esc(r.name)+'">Uninstall</button>':'')+'</td></tr>').join('')+'</table>':'<div class="empty">✓ No remote access programs found on this PC</div>')+'</div>';
+   const w=s.webcam||{apps:[]};
+   h+='<div class="modsec"><h3>Webcam</h3>'+item('Webcam monitoring','List apps that access your webcam so you can review and manage them, and alert me when an app turns the camera on',sw('data-pvset="webcam_monitor"',!!c.webcam_monitor))+
+     item('Camera access for apps','Off = no app can use the camera',sw('data-cam="camera"',w.camera!=='Deny'))+
+     item('Let desktop apps use the camera','Windows has one switch for all desktop programs (Zoom, Chrome, Discord...)',sw('data-cam="desktop"',w.desktop!=='Deny'));
+   if(c.webcam_monitor)h+=w.apps.length?'<table style="margin-top:8px"><tr><th>App</th><th>Type</th><th>Last used</th><th>Access</th><th></th></tr>'+w.apps.map(a=>'<tr><td><b>'+esc(a.name)+'</b>'+(a.in_use?' <span class="s-critical small">● using the camera now</span>':'')+(a.path?'<div class="muted small mono">'+esc(a.path)+'</div>':'')+'</td><td class="small">'+(a.system?'System':a.packaged?'Store app':'Desktop app')+'</td><td class="small">'+(a.in_use?'now':a.last_used?ago(a.last_used):'never')+'</td><td>'+(a.packaged?sw('data-camapp="'+esc(a.key)+'"',a.access!=='Deny'):'<span class="small muted">'+(w.desktop==='Deny'?'Denied':'Allowed')+'</span>')+'</td><td style="white-space:nowrap">'+(a.path&&a.in_use&&!a.system?'<button class="ghost" data-act="pv-camstop" data-p="'+esc(a.path)+'" data-n="'+esc(a.name)+'">Stop app</button> ':'')+(a.path?'<button class="link" data-act="pv-reveal" data-p="'+esc(a.path)+'">Show</button>':'')+'</td></tr>').join('')+'</table>':'<div class="empty">No app has used the webcam yet.</div>';
+   return h+'</div>'},
  vpn(m){const s=m.status||{},c=m.settings||{};let h='';
    if(m.running){
      const st=s.stats||{};
@@ -784,7 +929,19 @@ async function extAct(a,b){
   else if(a==='id-check'){done(await modAct('identity','check'),'Checking all addresses…')}
   else if(a==='id-pw'){const i=$('#idPw'),pw=i.value;if(!pw)return;i.value='';const o=$('#idPwOut');o.textContent='Checking…';const r=await modAct('identity','password',{password:pw});
     o.innerHTML=r.error?'':r.count?'<span class="s-critical">⚠ Seen '+fmt(r.count)+' times in leaks - don\'t use this password anywhere.</span>':'<span class="s-good">✓ Not found in any known leak.</span>'}
-  else if(a==='id-privall'){if(!confirm('Apply all privacy settings?'))return;done(await modAct('identity','privacy_all'),'Privacy settings applied')}
+  else if(a==='rg-allow'){if(!confirm('Allow this change? It is applied again and trusted from now on.'))return;done(await modAct('registry','allow',{id:b.dataset.id}),'Change allowed')}
+  else if(a==='rg-revert'){done(await modAct('registry','revert',{id:b.dataset.id}),'Undone')}
+  else if(a==='rg-rm'){if(!confirm('Remove '+b.dataset.n+' from Windows startup? (The program itself stays installed.)'))return;done(await modAct('registry','remove_startup',{loc:b.dataset.loc}),b.dataset.n+' removed from startup')}
+  else if(a==='ai-scan'){await modAct('ai','scan');toast('Checking AI tools and skills…');[1500,5000,10000].forEach(t=>setTimeout(()=>loadModules(true),t))}
+  else if(a==='ai-chops'){await modAct('ai','open_chops')}
+  else if(a==='ai-trust'||a==='ai-untrust'){done(await modAct('ai',a.slice(3),{id:b.dataset.id}),a==='ai-trust'?'Trusted - you are alerted again if it changes':'No longer trusted')}
+  else if(a==='ai-disable'){if(!confirm('Disable '+b.dataset.n+'? It is moved out of the AI tool\'s folder (you can restore it).'))return;done(await modAct('ai','disable',{id:b.dataset.id}),b.dataset.n+' disabled')}
+  else if(a==='ai-restore'){done(await modAct('ai','restore',{key:b.dataset.k}),'Restored')}
+  else if(a==='pv-all'){if(!confirm('Turn off all privacy-impacting Windows features?'))return;done(await modAct('privacy','privacy_all'),'All privacy-impacting features are off')}
+  else if(a==='pv-rstop'){if(!confirm('Stop '+b.dataset.n+'? Anyone connected through it is disconnected.'))return;done(await modAct('privacy','remote_stop',{id:b.dataset.id}),b.dataset.n+' stopped')}
+  else if(a==='pv-runi'){if(!confirm('Uninstall '+b.dataset.n+'?'))return;const r=await modAct('privacy','remote_uninstall',{id:b.dataset.id});if(!r.error)toast(r.kind==='interactive'?'Uninstaller started - follow its window':'Removing '+b.dataset.n+'…')}
+  else if(a==='pv-camstop'){if(!confirm('Close '+b.dataset.n+'? Unsaved work in it is lost.'))return;done(await modAct('privacy','cam_stop',{path:b.dataset.p}),b.dataset.n+' closed')}
+  else if(a==='pv-reveal'){const r=await api('/api/reveal',{path:b.dataset.p});if(r.error)toast(r.error)}
   else if(a==='id-save'){await modSave('identity',{check_every_hours:+$('#idEvery').value||24})}
 }
 /* ---------- software & updates ---------- */
@@ -812,7 +969,10 @@ $('#modGrid').addEventListener('change',async e=>{
   if(t.id==='dlFilter'||t.id==='dlDay'){DNSL[t.id==='dlFilter'?'filter':'day']=t.value;DNSL.t=0;refreshDnsLog(true);return}
   if(t.id==='pfF'){PF.f=t.value;const el=$('#patchTbl');if(el)el.innerHTML=renderPatch();return}
   if(t.dataset.tw){t.disabled=true;const r=await modAct('tools','tweak',{id:t.dataset.tw,on:t.checked});t.disabled=false;if(!r.error)toast('✓ Saved'+(r.note?' - '+r.note:''));else t.checked=!t.checked;return}
-  if(t.dataset.pv){t.disabled=true;const r=await modAct('identity','privacy',{id:t.dataset.pv,on:t.checked});t.disabled=false;if(!r.error)toast('✓ Saved');else t.checked=!t.checked;return}
+  if(t.dataset.pv2||t.dataset.rma||t.dataset.cam||t.dataset.camapp){t.disabled=true;const r=t.dataset.pv2?await modAct('privacy','privacy',{id:t.dataset.pv2,on:t.checked}):t.dataset.rma?await modAct('privacy','remote_alert',{id:t.dataset.rma,on:t.checked}):t.dataset.cam?await modAct('privacy','cam_global',{scope:t.dataset.cam,allow:t.checked}):await modAct('privacy','cam_app',{key:t.dataset.camapp,allow:t.checked});t.disabled=false;if(r.error)t.checked=!t.checked;else{toast('✓ Saved');loadModules(true)}return}
+  if(t.dataset.rgmode){await modSave('registry',{mode:t.value});return}
+  if(t.id==='aiF'){AIF.f=t.value;loadModules(true);return}
+  if(t.dataset.pvset){await modSave('privacy',{[t.dataset.pvset]:t.checked});return}
   if(/^fwp-(en|in|out)-/.test(t.id)){const [,k,p]=t.id.split('-');const args={profile:p};if(k==='en'){if(t.value==='off'&&!confirm('Turn the Windows Firewall OFF for '+p+' networks? Your PC will be exposed.')){t.value='on';return}args.enabled=t.value==='on'}else args[k==='in'?'inbound':'outbound']=t.value;
     if(k==='out'&&t.value==='Block'&&!confirm('Block ALL outgoing connections on '+p+' networks? Only programs with an outbound Allow rule will reach the internet.')){t.value='Allow';return}
     if(k==='in'&&t.value==='Allow'&&!confirm('Allow all unsolicited incoming connections on '+p+' networks? Not recommended.')){t.value='Block';return}
@@ -829,13 +989,15 @@ $('#modGrid').addEventListener('change',async e=>{
 $('#modGrid').addEventListener('input',e=>{const t=e.target;
   if(t.id==='dlQ'){DNSL.q=t.value;clearTimeout(DNSL.h);DNSL.h=setTimeout(()=>{DNSL.t=0;refreshDnsLog(true)},300);return}
   if(t.id==='pfQ'){PF.q=t.value;const el=$('#patchTbl');if(el)el.innerHTML=renderPatch();return}
+  if(t.id==='aiQ'){AIF.q=t.value;clearTimeout(AIF.h);AIF.h=setTimeout(()=>{loadModules(true);setTimeout(()=>{const q=$('#aiQ');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}},50)},300);return}
   if(t.id==='fwRq'){FWF.q=t.value;const el=$('#fwRules');if(el)el.innerHTML=renderFwRules();return}
   if(t.id==='fwLq'){FWL.q=t.value;clearTimeout(FWL.h);FWL.h=setTimeout(refreshFwLog,350);return}
   if(/^(fwBp|fwN|idEm|idPw)/.test(t.id))return;
   const card=t.closest('.card.mod');if(card&&/TEXTAREA|INPUT/.test(t.tagName)&&t.type!=='checkbox'&&t.closest('details.more')){const id=card.id.slice(4);if(!DIRTY[id]){DIRTY[id]=true;setSaveState(id,'dirty')}}});
 $('#modGrid').addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b||b.tagName==='INPUT')return;const a=b.dataset.act;
-  if(/^(fw|tl|id)-/.test(a)){if(b.tagName==='BUTTON')b.disabled=true;try{await extAct(a,b)}finally{b.disabled=false}return}
+  if(a==='go'||a==='goc'){if(e.target.closest('.switch'))return;if(a==='go')return goMod(b.dataset.id);const c=$('#mod-'+b.dataset.id);if(c){c.scrollIntoView({behavior:'smooth',block:'start'});c.classList.add('flash');setTimeout(()=>c.classList.remove('flash'),1200)}return}
+  if(/^(fw|tl|id|pv|rg|ai)-/.test(a)){if(b.tagName==='BUTTON')b.disabled=true;try{await extAct(a,b)}finally{b.disabled=false}return}
   if(a==='rt-pause'){await api('/api/realtime',{pause:15});toast('Real-time protection paused for 15 minutes')}
   else if(a==='mw-quick'){await api('/api/scan',{kind:'quick'});toast('Quick scan started - see the Scan tab')}
   else if(a==='mw-update'){await api('/api/update',{});toast('Signature update started')}
@@ -881,7 +1043,7 @@ $('#modGrid').addEventListener('click',async e=>{
 
 
 /* ---------- notifications (bell) ---------- */
-const NCAT={threats:'Threats',scans:'Scans',updates:'Updates',modules:'Modules',protection:'Protection',web:'Web',vpn:'VPN'};
+const NCAT={threats:'Threats',scans:'Scans',updates:'Updates',modules:'Modules',protection:'Protection',web:'Web',vpn:'VPN',privacy:'Privacy',ai:'AI Defence'};
 async function loadNotifs(){
   const n=await api('/api/notifications?limit=60');
   $('#npanel').innerHTML='<div class="nh"><b>Notifications</b><span><button class="link" id="nRead">Mark all read</button><button class="link" id="nClear">Clear</button></span></div>'+
@@ -893,7 +1055,7 @@ $('#bell').onclick=async e=>{e.stopPropagation();const p=$('#npanel');const open
 document.addEventListener('click',e=>{if(!e.target.closest('#npanel')&&!e.target.closest('#bell'))$('#npanel').classList.add('hidden')});
 
 /* ---------- boot ---------- */
-(async()=>{await loadState();loadOverview();setInterval(loadState,2000);setInterval(()=>{if(TAB==='protection')loadModules();},3000);setInterval(()=>{if(TAB==='overview')loadOverview();if(TAB==='events')loadEvents()},10000)})();
+(async()=>{await loadState();if(location.hash==='#scan')$('#nav [data-tab=scan]').click();else loadOverview();setInterval(loadState,2000);setInterval(()=>{if(TAB==='protection')loadModules();},3000);setInterval(()=>{if(TAB==='overview')loadOverview();if(TAB==='events')loadEvents()},10000)})();
 </script>
 </body>
 </html>

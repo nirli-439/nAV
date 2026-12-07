@@ -6,8 +6,7 @@
 * Password check: tells you if a password appears in known leaks (Have I Been Pwned
   "Pwned Passwords"). k-anonymity: only the first 5 characters of the password's SHA-1 hash
   leave this PC; the password itself is never sent, logged or stored.
-* Privacy on this PC: advertising ID, tailored ads, activity history, diagnostic data,
-  Start-menu suggestions, Recall snapshots, cross-device clipboard, website language tracking.
+(Windows privacy settings moved to the Privacy Controls module.)
 """
 import hashlib
 import json
@@ -19,52 +18,11 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-import tweaks
 from modules import Module, module_dir
 
 log = logging.getLogger("identity")
-H, L = tweaks.HKCU, tweaks.HKLM
 UA = {"User-Agent": "nAV-identity"}
 EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,255}\.[A-Za-z]{2,}$")
-CDM = r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"
-
-PRIVACY = [
-    {"id": "ad_id", "title": "Turn off the advertising ID",
-     "desc": "Apps use it to build an advertising profile of you across apps.",
-     "values": [(H, r"Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo", "Enabled", 0, 1)]},
-    {"id": "tailored", "title": "No tailored experiences from diagnostic data",
-     "desc": "Stops Microsoft using your diagnostic data for personalised tips and ads.",
-     "values": [(H, r"Software\Microsoft\Windows\CurrentVersion\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", 0, 1)]},
-    {"id": "activity", "title": "Don't collect or upload activity history",
-     "desc": "The apps, files and sites you used are not recorded in the Windows timeline or sent to Microsoft.",
-     "values": [(L, r"SOFTWARE\Policies\Microsoft\Windows\System", "PublishUserActivities", 0, None),
-                (L, r"SOFTWARE\Policies\Microsoft\Windows\System", "UploadUserActivities", 0, None)]},
-    {"id": "telemetry", "title": "Send only required diagnostic data",
-     "desc": "Limits Windows telemetry to the minimum your edition allows.",
-     "values": [(L, r"SOFTWARE\Policies\Microsoft\Windows\DataCollection", "AllowTelemetry", 1, None),
-                (L, r"SOFTWARE\Policies\Microsoft\Windows\DataCollection", "DoNotShowFeedbackNotifications", 1, None)]},
-    {"id": "suggestions", "title": "No ads and suggested apps in Start, Settings and lock screen",
-     "desc": "Stops 'suggestions', silently installed promoted apps and tips that are really ads.",
-     "values": [(H, CDM, "SystemPaneSuggestionsEnabled", 0, 1), (H, CDM, "SilentInstalledAppsEnabled", 0, 1),
-                (H, CDM, "SubscribedContent-338388Enabled", 0, 1), (H, CDM, "SubscribedContent-338389Enabled", 0, 1),
-                (H, CDM, "SubscribedContent-353694Enabled", 0, 1), (H, CDM, "SubscribedContent-353696Enabled", 0, 1),
-                (H, CDM, "RotatingLockScreenOverlayEnabled", 0, 1)]},
-    {"id": "recall", "title": "Turn off Recall snapshots",
-     "desc": "Windows AI 'Recall' would screenshot everything you do (on Copilot+ PCs).",
-     "values": [(H, r"Software\Policies\Microsoft\Windows\WindowsAI", "DisableAIDataAnalysis", 1, None),
-                (L, r"SOFTWARE\Policies\Microsoft\Windows\WindowsAI", "DisableAIDataAnalysis", 1, None)]},
-    {"id": "clipboard", "title": "Don't sync the clipboard to the cloud",
-     "desc": "Copied passwords and text stay on this PC.",
-     "values": [(L, r"SOFTWARE\Policies\Microsoft\Windows\System", "AllowCrossDeviceClipboard", 0, None)]},
-    {"id": "lang", "title": "Don't let websites read your language list",
-     "desc": "One less fingerprinting signal for websites.",
-     "values": [(H, r"Control Panel\International\User Profile", "HttpAcceptLanguageOptOut", 1, None)]},
-    {"id": "find_typing", "title": "Don't send typing and inking data",
-     "desc": "Stops Windows sending what you type and write to improve recognition.",
-     "values": [(H, r"Software\Microsoft\Input\TIPC", "Enabled", 0, 1),
-                (H, r"Software\Microsoft\InputPersonalization", "RestrictImplicitTextCollection", 1, 0),
-                (H, r"Software\Microsoft\InputPersonalization", "RestrictImplicitInkCollection", 1, 0)]},
-]
 
 DATA_ADVICE = [
     ("Passwords", "Change this password everywhere you used it, and turn on two-factor authentication."),
@@ -215,13 +173,11 @@ class IdentityProtection(Module):
             rows.append({"email": e, "checked": r.get("t", 0), "breaches": r.get("breaches", []), "pastes": r.get("pastes", 0),
                          "risk_label": r.get("risk_label", ""), "risk_score": r.get("risk_score", 0),
                          "new": r.get("new", []), "error": r.get("error", "")})
-        priv = tweaks.describe(PRIVACY)
         exposed = sorted({x for r in rows for b in r["breaches"] for x in b["data"]})
         advice = [{"data": d, "do": a} for d, a in DATA_ADVICE if d in exposed]
         score = 100
         score -= min(50, 8 * sum(len(r["breaches"]) > 0 for r in rows) + 2 * sum(len(r["breaches"]) for r in rows))
-        score -= 5 * sum(1 for p in priv if p["on"] is False)
-        return {"emails": rows, "privacy": priv, "checked": self.state.get("checked", 0), "busy": self.busy_check,
+        return {"emails": rows, "checked": self.state.get("checked", 0), "busy": self.busy_check,
                 "exposed": exposed, "advice": advice, "score": max(0, score)}
 
     def action(self, name, args):
@@ -255,18 +211,4 @@ class IdentityProtection(Module):
             n = pwned_count(pw)
             del pw
             return {"ok": True, "count": n}
-        if name == "privacy":
-            t = next((x for x in PRIVACY if x["id"] == args.get("id")), None)
-            if not t:
-                raise ValueError("unknown setting")
-            tweaks.apply(t, bool(args.get("on")))
-            return {"ok": True, "on": tweaks.is_on(t)}
-        if name == "privacy_all":
-            for t in PRIVACY:
-                try:
-                    tweaks.apply(t, True)
-                except Exception:
-                    log.exception("privacy %s", t["id"])
-            self.event("identity", "info", "Privacy hardening applied (%d settings)" % len(PRIVACY), "", {})
-            return {"ok": True}
         return super().action(name, args)

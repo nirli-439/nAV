@@ -124,7 +124,7 @@ class ProcMon(threading.Thread):
             r = self.rt.pool.scan(t, dict(config.load()["scan"]))
             if r.get("ok") and r["result"]["found"]:
                 res = r["result"]
-                kill_pid = pid if res.get("scanner_id") != "heuristic" else None
+                kill_pid = pid if not actions.is_weak(res) else None
                 d = actions.handle(t, res, "process", pid=kill_pid)
                 store.add_event("process", "critical" if kill_pid else "warning",
                                 ("Blocked process %s" if kill_pid else "Suspicious process %s") % name,

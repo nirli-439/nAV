@@ -158,6 +158,15 @@ class SystemTools(Module):
 
     def action(self, name, args):
         args = args or {}
+        if name == "enable_sandbox":            # for "Run in nAV sandbox" (right-click menu)
+            from modules import run
+            r = run(["dism.exe", "/online", "/enable-feature", "/featurename:Containers-DisposableClientVM",
+                     "/all", "/norestart", "/quiet"], timeout=900)
+            if r.returncode not in (0, 3010):
+                raise RuntimeError("Windows Sandbox can't be turned on here (needs Windows Pro, Enterprise or "
+                                   "Education with virtualization enabled in the BIOS). dism code %d" % r.returncode)
+            self.event("tools", "info", "Windows Sandbox turned on - restart Windows to use it")
+            return {"ok": True, "reboot": True}
         if name == "tweak":
             t = next((x for x in TWEAKS if x["id"] == args.get("id")), None)
             if not t:

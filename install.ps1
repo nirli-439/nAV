@@ -8,8 +8,10 @@
     restarts automatically if it crashes
   - migrates an older AkesoAV install (data, quarantine, settings) automatically
   Usage:  powershell -ExecutionPolicy Bypass -File install.ps1 [-Uninstall]
+  -FromSetup: called hidden by nAV-Setup.exe (Inno), which owns the files, shortcuts and
+              Apps & Features entry - only the agent task, ACLs, WireGuard and migration run here.
 #>
-param([switch]$Uninstall)
+param([switch]$Uninstall, [switch]$FromSetup)
 $ErrorActionPreference = "Stop"
 # PowerShell 7 module paths in PSModulePath break Windows PowerShell 5.1 cmdlets (Get-AuthenticodeSignature...)
 $env:PSModulePath = "$env:ProgramFiles\WindowsPowerShell\Modules;$env:SystemRoot\system32\WindowsPowerShell\v1.0\Modules"
@@ -37,13 +39,36 @@ function Stop-Agent {
     foreach ($t in $TaskName, $OldTask) { Stop-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue }
     # supervisor first (otherwise it restarts the agent), then agent, workers and app window
     foreach ($pat in 'agent[\\/]supervisor\.py', 'agent[\\/](main|scanworker|app)\.py') {
-        Get-CimInstance Win32_Process -Filter "Name like 'python%'" |
+        Get-CimInstance Win32_Process -Filter "Name like 'python%' or Name = 'nAV.exe'" |
             Where-Object { $_.CommandLine -match $pat -and $_.CommandLine -notmatch 'AKAV_DATA' -and
                            ($_.ExecutablePath -like "$Dest\*" -or $_.ExecutablePath -like "$OldDest\*") } |
             ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     }
     Start-Sleep -Seconds 2
 }
+# Explorer right-click: "Scan with nAV" (files, folders, drives), "Run in nAV sandbox" (programs/scripts).
+# Classic verbs: on Windows 11 they are under "Show more options".
+$MenuKeys = '*\shell\nAV.Scan', 'Directory\shell\nAV.Scan', 'Drive\shell\nAV.Scan', '*\shell\nAV.Sandbox'
+function Remove-ContextMenu {
+    foreach ($k in $MenuKeys) { [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree("Software\Classes\$k", $false) }
+}
+function Add-ContextMenu($exe, $app, $ico) {
+    Remove-ContextMenu
+    $sandboxTypes = (".exe .msi .bat .cmd .ps1 .vbs .js .jar .scr .com .hta .lnk" -split ' ' |
+                     ForEach-Object { "System.FileExtension:=$_" }) -join ' OR '
+    foreach ($k in $MenuKeys) {
+        $sb = $k -like '*Sandbox'
+        $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey("Software\Classes\$k")
+        $key.SetValue("MUIVerb", $(if ($sb) { "Run in nAV sandbox" } else { "Scan with nAV" }))
+        $key.SetValue("Icon", $ico)
+        $key.SetValue("MultiSelectModel", "Single")
+        if ($sb) { $key.SetValue("AppliesTo", $sandboxTypes) }
+        $cmd = $key.CreateSubKey("command")
+        $cmd.SetValue("", "`"$exe`" -I `"$app`" $(if ($sb) { '--sandbox' } else { '--scan' }) `"%1`"")
+        $cmd.Close(); $key.Close()
+    }
+}
+
 $StartLnk = Join-Path $env:ProgramData "Microsoft\Windows\Start Menu\Programs\nAV.lnk"
 $DeskLnk  = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) "nAV.lnk"
 $UninstKey = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\nAV"
@@ -52,6 +77,8 @@ if ($Uninstall) {
     Write-Host "Uninstalling nAV..."
     Stop-Agent
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
+    Remove-ContextMenu
+    if ($FromSetup) { Stop-Transcript | Out-Null; exit }     # setup removes / replaces the files itself
     Remove-Item $StartLnk, $DeskLnk -Force -ErrorAction SilentlyContinue
     Remove-Item $UninstKey -Recurse -Force -ErrorAction SilentlyContinue
     Set-Location $env:TEMP
@@ -63,14 +90,16 @@ if ($Uninstall) {
 }
 
 Write-Host "Installing nAV to $Dest" -ForegroundColor Cyan
-$dll = Join-Path $Repo "build\Release\akesoav.dll"
-if (-not (Test-Path $dll)) { throw "Engine not built: $dll" }
-
-# Source Python = the interpreter used to build/test
-$srcPy = (& python -c "import sys,os; print(os.path.dirname(sys.executable))").Trim()
-if (-not (Test-Path (Join-Path $srcPy "python.exe"))) { throw "Python not found" }
-
-Stop-Agent
+$py  = Join-Path $Dest "python\python.exe"
+$pyw = Join-Path $Dest "python\nAV.exe"     # branded pythonw.exe: windowless, shows as "nAV" in Task Manager
+if (-not $FromSetup) {
+    $dll = Join-Path $Repo "build\Release\akesoav.dll"
+    if (-not (Test-Path $dll)) { throw "Engine not built: $dll" }
+    # Source Python = the interpreter used to build/test
+    $srcPy = (& python -c "import sys,os; print(os.path.dirname(sys.executable))").Trim()
+    if (-not (Test-Path (Join-Path $srcPy "python.exe"))) { throw "Python not found" }
+    Stop-Agent
+}
 
 # 0. migrate an AkesoAV install (same product, old name)
 if (Get-ScheduledTask -TaskName $OldTask -ErrorAction SilentlyContinue) {
@@ -91,16 +120,18 @@ if (Test-Path $OldDest) {
     Remove-Item $OldDest -Recurse -Force -ErrorAction SilentlyContinue
     Write-Host "Removed old program folder $OldDest"
 }
+if (-not $FromSetup) {
 New-Item -ItemType Directory -Force -Path $Dest, "$Dest\bin" | Out-Null
 
 # 1. private Python runtime (no user site-packages, not user-writable)
 Write-Host "Copying Python runtime from $srcPy ..."
 robocopy $srcPy "$Dest\python" /MIR /NFL /NDL /NJH /NJS /NP /XD __pycache__ | Out-Null
-$py  = Join-Path $Dest "python\python.exe"
-$pyw = Join-Path $Dest "python\pythonw.exe"
 Write-Host "Installing agent dependencies into the private runtime..."
 & $py -I -m pip install --disable-pip-version-check -q --no-warn-script-location pywin32 pystray pillow psutil pywebview
 if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
+$Version = (Get-Content "$Repo\VERSION" -Raw).Trim()
+& $py -I "$Repo\scripts\brand_exe.py" (Join-Path $Dest "python\pythonw.exe") $pyw "$Repo\gui\nav.ico" $Version
+if ($LASTEXITCODE -ne 0) { throw "could not create nAV.exe" }
 
 # 2. engine + agent + dashboard
 Copy-Item "$Repo\build\Release\akesoav.dll" "$Dest\bin\" -Force
@@ -108,8 +139,9 @@ Copy-Item "$Repo\build\Release\akavscan.exe" "$Dest\bin\" -Force
 foreach ($d in "agent", "gui", "config", "bindings\python") {
     robocopy (Join-Path $Repo $d) (Join-Path $Dest $d) /MIR /NFL /NDL /NJH /NJS /NP /XD __pycache__ data | Out-Null
 }
-Copy-Item "$Repo\LICENSE" $Dest -Force -ErrorAction SilentlyContinue
+Copy-Item "$Repo\LICENSE", "$Repo\VERSION" $Dest -Force -ErrorAction SilentlyContinue
 Copy-Item "$Repo\install.ps1" $Dest -Force            # used by Apps &amp; Features -&gt; Uninstall
+}
 
 # 3. data folder: SYSTEM + Administrators full control, Users read-only.
 #    Take ownership + reset children so they simply inherit, then lock the root.
@@ -167,6 +199,13 @@ $settings.Priority = 4
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal `
     -Settings $settings -Description "nAV real-time protection agent" -Force | Out-Null
 Start-ScheduledTask -TaskName $TaskName
+Add-ContextMenu $pyw "$Dest\agent\app.py" (Join-Path $Dest "gui\nav.ico")
+
+if ($FromSetup) {
+    Remove-Item $UninstKey -Recurse -Force -ErrorAction SilentlyContinue   # entry from a script install; setup registers its own
+    Stop-Transcript | Out-Null
+    exit
+}
 
 # 6. Start Menu + Desktop shortcuts, Apps &amp; Features entry
 $ico = Join-Path $Dest "gui\nav.ico"
@@ -182,7 +221,7 @@ foreach ($l in $StartLnk, $DeskLnk) {
 }
 New-Item -Path $UninstKey -Force | Out-Null
 $ps = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
-$vals = @{ DisplayName = "nAV"; Publisher = "nir-hl"; DisplayVersion = "0.6.0"; DisplayIcon = $ico;
+$vals = @{ DisplayName = "nAV"; Publisher = "nir-hl"; DisplayVersion = $Version; DisplayIcon = $ico;
            InstallLocation = $Dest; URLInfoAbout = "https://github.com/nirli-439/nAV";
            UninstallString = "`"$ps`" -NoProfile -ExecutionPolicy Bypass -File `"$Dest\install.ps1`" -Uninstall" }
 foreach ($k in $vals.Keys) { Set-ItemProperty -Path $UninstKey -Name $k -Value $vals[$k] }

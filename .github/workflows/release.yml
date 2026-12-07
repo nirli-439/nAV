@@ -1,0 +1,41 @@
+# Push a tag like v0.6.0 -> builds nAV-Setup-0.6.0.exe and attaches it to a GitHub release.
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  installer:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Build engine
+        run: |
+          cmake --preset default -DAKAV_BUILD_TESTS=OFF
+          cmake --build --preset default --target akesoav akavscan
+      - name: Install Inno Setup
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Build installer
+        run: |
+          $v = (Get-Content VERSION -Raw).Trim()
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME.TrimStart('v') -ne $v) {
+            throw "Tag $env:GITHUB_REF_NAME doesn't match VERSION file ($v) - installed copies compare against it"
+          }
+          ./scripts/build_release.ps1 -Version $v
+      - uses: softprops/action-gh-release@v2
+        if: github.ref_type == 'tag'
+        with:
+          files: dist/nAV-Setup-*.exe
+          generate_release_notes: true
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type != 'tag'
+        with:
+          name: nAV-Setup
+          path: dist/nAV-Setup-*.exe

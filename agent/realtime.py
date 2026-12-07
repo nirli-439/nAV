@@ -246,7 +246,7 @@ class RealTime:
             res = r["result"]
             if res["found"]:
                 d = actions.handle(path, res, "realtime")
-                self.stats["alerts" if res.get("scanner_id") == "heuristic" else "threats"] += 1
+                self.stats["alerts" if actions.is_weak(res) else "threats"] += 1
                 if d.get("action") == "allowed":
                     continue
 

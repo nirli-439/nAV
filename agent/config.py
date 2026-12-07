@@ -90,9 +90,12 @@ DEFAULTS = {
     },
     "web": {"port": 8765},
     # pop-up alerts per category (everything is also kept in the dashboard's notification list)
-    "notifications": {"popups": True, "threats": True, "scans": True, "updates": True, "modules": True,
-                      "protection": True, "web": True, "vpn": True},
+    # suspicious_min_score: heuristic score that earns a pop-up (lower = bell list only)
+    "notifications": {"popups": True, "suspicious_min_score": 90, "threats": True, "scans": True, "updates": True, "modules": True,
+                      "protection": True, "web": True, "vpn": True, "privacy": True, "ai": True},
     "ui": {"splash_on_startup": True},
+    # nAV itself: install = download + install new GitHub releases automatically | notify | off
+    "app_update": {"mode": "install", "check_every_hours": 6, "repo": "nirli-439/nAV"},
     # add-on protection modules (Real-Time Protection uses realtime.enabled)
     "modules": {
         "malware": {"enabled": True},
@@ -106,6 +109,9 @@ DEFAULTS = {
                        "trusted_programs": []},
         "exploit": {"enabled": False, "rules": {}, "harden_apps": True, "driver_blocklist": True,
                     "allow_programs": []},
+        "registry": {"enabled": True, "mode": "protect"},          # protect = revert hijacks | alert
+        "ai": {"enabled": True, "scan_every_minutes": 30},
+        "privacy": {"enabled": True, "remote_monitor": True, "remote_alert_off": [], "webcam_monitor": False},
         "vpn": {"enabled": True, "auto_connect": "", "use_web_dns": True},
         "patch": {"enabled": True, "auto_update": "off", "check_every_hours": 24, "notify": True,
                   "nvd_api_key": "", "ignore": []},

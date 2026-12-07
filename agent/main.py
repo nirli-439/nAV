@@ -46,6 +46,7 @@ import winerror  # noqa: E402
 import win32api  # noqa: E402
 
 import actions  # noqa: E402
+import appupdate  # noqa: E402
 import jobs  # noqa: E402
 import pool  # noqa: E402
 import procmon  # noqa: E402
@@ -64,9 +65,12 @@ from modules.patch import PatchManagement  # noqa: E402
 from modules.firewall import Firewall  # noqa: E402
 from modules.tools import SystemTools  # noqa: E402
 from modules.identity import IdentityProtection  # noqa: E402
+from modules.privacy import PrivacyControls  # noqa: E402
+from modules.regdefender import RegistryDefender  # noqa: E402
+from modules.aidefense import AIDefence  # noqa: E402
 
 MODULES = [RealTimeModule, MalwareModule, WebProtection, Firewall, RansomwareProtection, ExploitProtection,
-           PatchManagement, IdentityProtection, SystemTools, VPN]
+           PatchManagement, RegistryDefender, IdentityProtection, PrivacyControls, AIDefence, SystemTools, VPN]
 
 
 def is_admin():
@@ -86,6 +90,7 @@ class Agent:
         self.scan_pool = pool.WorkerPool("scan", max(2, min(4, (os.cpu_count() or 4) // 2)), self.worker_init)
         self.rt = realtime.RealTime(self.rt_pool)
         self.jobs = jobs.Jobs(self.scan_pool, self.rt, self.reload_engine)
+        self.appupdate = appupdate.AppUpdater()
         self.rt.on_new_drive = lambda root: self._safe(
             lambda: self.jobs.start_scan("usb", [root]) if self.modules.mods["malware"].enabled() else None)
         self.proc = procmon.ProcMon(self.rt)
@@ -99,12 +104,14 @@ class Agent:
             import tray as traymod
             self.tray = traymod.Tray(self)
             actions.notify_cb = self.tray.notify
+        actions.alert_cb = lambda since: launch_app("--alert", "%.3f" % since)
         self.modules = modules.Manager(self, MODULES)
         self.web = web.serve(self, self.port)
         self.proc.start()
         self.modules.start_enabled()
         store.add_event("info", "info", "nAV agent started%s" % ("" if self.admin else " (NOT elevated)"), "", "agent")
         threading.Thread(target=self._status_loop, daemon=True).start()
+        self.appupdate.start(busy=lambda: bool((self.jobs.progress() or {}).get("state") == "running"))
 
     def _safe(self, fn):
         try:
@@ -154,7 +161,7 @@ class Agent:
         up = updater.read_status() or {}
         today = store.counters(1).get(time.strftime("%Y-%m-%d"), {})
         return {
-            "version": "0.6.0", "admin": self.admin, "uptime": time.time() - self.started,
+            "version": appupdate.current_version(), "app_update_available": self.appupdate.status()["available"], "admin": self.admin, "uptime": time.time() - self.started,
             "realtime": {"enabled": self.rt.enabled, "active": self.rt.active,
                          "paused_until": self.rt.paused_until, "watching": sorted(p for p, w in self.rt.watchers.items() if w.is_alive()),
                          "watch_failed": sorted(p for p, w in self.rt.watchers.items() if not w.is_alive()),
@@ -218,9 +225,7 @@ class Agent:
 def launch_app(*args):
     """Start the nAV app window / splash (agent/app.py) as a separate process."""
     import subprocess
-    exe = os.path.join(os.path.dirname(sys.executable), "pythonw.exe")
-    if not os.path.exists(exe):
-        exe = sys.executable
+    exe = pool.python_exe()
     try:
         subprocess.Popen([exe, "-I", os.path.join(os.path.dirname(os.path.abspath(__file__)), "app.py")] + list(args),
                          creationflags=0x08000000, close_fds=True)

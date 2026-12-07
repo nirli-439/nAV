@@ -1,0 +1,10 @@
+# Detections nAV ignores: YARA rule names (or heuristic names) that misfire on clean software.
+# One per line; '*' wildcards allowed. Exact hash matches are never affected.
+# Users add their own with "Never use this rule" (stored in config.json exclusions.disabled_rules).
+
+# hit Bitwarden's Electron app.asar (HTML+WASM in a desktop app bundle)
+DELIVRTO_SUSP_HTML_WASM_Smuggling
+# hit Docker Desktop's com.docker.backend.exe (Go binary, generic strings)
+BLACKBERRY_Mal_Backdoor_Chachi_RAT
+# Linux/macOS-only hunting rules matching Windows text files (also covered by ignore_foreign_platform_rules)
+SIGNATURE_BASE_SUSP_LNX_Linux_Malware_Indicators_Aug20_1

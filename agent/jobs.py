@@ -74,7 +74,7 @@ class ScanJob:
             d = actions.handle(path, res, "scan:" + self.kind)
             if d.get("action") == "allowed":
                 return
-            heur = res.get("scanner_id") == "heuristic"
+            heur = actions.is_weak(res)
             with self.lock:
                 self.s["alerts" if heur else "threats"] += 1
                 self.s["findings"].append({"path": path, "name": res["malware_name"], "scanner": res["scanner_id"],

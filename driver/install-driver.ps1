@@ -88,7 +88,7 @@ fltmc filters | Select-String -Pattern "Filter Name|nAVFlt"
 
 # 5. restart the agent so it connects to the port
 Stop-ScheduledTask -TaskName "nAV Agent" -ErrorAction SilentlyContinue
-Get-CimInstance Win32_Process -Filter "Name like 'python%'" | Where-Object { $_.CommandLine -match 'agent[\\/](main|scanworker)\.py' } |
+Get-CimInstance Win32_Process -Filter "Name like 'python%' or Name = 'nAV.exe'" | Where-Object { $_.CommandLine -match 'agent[\\/](main|scanworker)\.py' } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-ScheduledTask -TaskName "nAV Agent" -ErrorAction SilentlyContinue
 Write-Host "nAVFlt installed and loaded. The dashboard shows 'Kernel minifilter: connected' within ~15 s." -ForegroundColor Green

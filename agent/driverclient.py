@@ -122,7 +122,7 @@ class DriverClient:
         v = ALLOW
         res = r.get("result") or {}
         hmin = float(config.load()["actions"].get("block_heuristic_exec_score") or 0) if res.get("found") else 0
-        bad = res.get("found") and (res.get("scanner_id") != "heuristic" or
+        bad = res.get("found") and (not actions.is_weak(res) or
                                     (hmin > 0 and float(res.get("heuristic_score") or 0) >= hmin))
         if r.get("ok") and bad and not actions.is_allowed(path, res):
             v = BLOCK

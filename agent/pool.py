@@ -19,9 +19,9 @@ _ids = itertools.count(1)
 
 
 def python_exe():
-    exe = Path(sys.executable)
+    exe = Path(sys.executable)             # installed: nAV.exe (windowless); dev: python.exe -> pythonw.exe
     w = exe.with_name("pythonw.exe")
-    return str(w if w.exists() else exe)
+    return str(w if exe.name.lower() == "python.exe" and w.exists() else exe)
 
 
 class Worker:
