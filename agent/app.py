@@ -21,7 +21,7 @@ URL = "http://127.0.0.1:%d/" % PORT
 ICON = os.path.join(str(config.ROOT), "gui", "nav.ico")
 LOGO = os.path.join(str(config.ROOT), "gui", "nav.png")
 APP_ID = "nirhl.nAV"
-VERSION = "0.5"
+VERSION = "0.6"
 TITLE = "nAV"
 MOD_NAMES = {"realtime": "Real-Time Protection", "malware": "Malware Protection", "web": "Web Protection",
              "ransomware": "Ransomware Protection", "exploit": "Exploit Protection", "vpn": "VPN"}

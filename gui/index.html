@@ -356,7 +356,7 @@ function renderOverviewState(){
     ['Scheduled scans & updates', true, 'quick daily · full weekly · updates every few hours'],
     ['Kernel minifilter (pre-execution blocking)', S.driver&&S.driver.connected, S.driver&&S.driver.loaded?(S.driver.connected?'connected · '+fmt(S.driver.requests)+' image loads checked · '+fmt(S.driver.blocked)+' blocked':'loaded, agent not connected'):'not installed (see driver\\README.md)'],
   ];
-  const MN={realtime:'Real-Time Protection',malware:'Malware Protection',web:'Web Protection',ransomware:'Ransomware Protection',exploit:'Exploit Protection',patch:'Software & Updates',vpn:'VPN'};
+  const MN={realtime:'Real-Time Protection',malware:'Malware Protection',web:'Web Protection',ransomware:'Ransomware Protection',exploit:'Exploit Protection',patch:'Software & Updates',firewall:'Firewall',tools:'System Tools',identity:'Identity Protection',vpn:'VPN'};
   const LN={off:'No protection',normal:'Normal',hardcore:'Hardcore',pentagon:'Pentagon',custom:'Custom'};comp.unshift(['Protection level', S.level&&S.level!=='off', LN[S.level]||'-']);Object.entries(S.modules||{}).forEach(([k,v])=>{if(k!=='realtime')comp.push([MN[k]+' module',v.running&&!v.error,v.error?('error: '+v.error):v.running?'on':v.enabled?'starting':'off - turn on in Protection tab'])});
   $('#components').innerHTML='<table>'+comp.map(c=>'<tr><td>'+(c[1]?icon('i-ok','s-good',''):icon('i-warn','s-warning',''))+' '+esc(c[0])+'</td><td class="muted small">'+esc(c[2])+'</td></tr>').join('')+'</table>';
 }
@@ -532,7 +532,7 @@ window.addEventListener('resize',()=>{clearTimeout(window._rz);window._rz=setTim
 
 /* ---------- protection modules ---------- */
 let MODS=[], MODOPEN={}, DIRTY={}, SAVEST={};
-const MODICON={realtime:'⚡',malware:'🛡',web:'🌐',ransomware:'🔒',exploit:'🧱',patch:'📦',vpn:'🔑'};
+const MODICON={realtime:'⚡',malware:'🛡',web:'🌐',ransomware:'🔒',exploit:'🧱',patch:'📦',firewall:'🔥',tools:'🧰',identity:'🪪',vpn:'🔑'};
 /* ---------- protection levels ---------- */
 let LVL=null;
 const LVLC={off:'#8a8a8a',normal:'#0ca30c',hardcore:'#f08c00',pentagon:'#dc3c3d'}, LVLI={off:'○',normal:'🛡',hardcore:'🔥',pentagon:'🏛'};
@@ -567,6 +567,7 @@ async function loadModules(force){
   $$('#modGrid details').forEach(d=>{if(MODOPEN[d.dataset.k])d.open=true});
   const web=MODS.find(m=>m.id==='web');if(web&&web.running)refreshDnsLog();
   const pm=MODS.find(m=>m.id==='patch');if(pm&&pm.running)refreshPatch();
+  const fwm=MODS.find(m=>m.id==='firewall');if(fwm&&fwm.running)refreshFw();
 }
 function modPill(m){
   if(m.busy) return '<span class="pill busy">'+esc(m.busy)+'…</span>';
@@ -576,7 +577,7 @@ function modPill(m){
   return '<span class="pill">Off</span>';
 }
 function modCard(m){
-  const wide=['web','ransomware','exploit','vpn','patch'].includes(m.id)&&m.running;
+  const wide=['web','ransomware','exploit','vpn','patch','firewall','tools','identity'].includes(m.id)&&m.running;
   let h='<div class="card mod'+(wide?' wide':'')+'" id="mod-'+m.id+'"><div class="modhead"><div class="ic">'+(MODICON[m.id]||'•')+'</div><div style="flex:1;min-width:0"><div class="row"><h2>'+esc(m.name)+'</h2>'+modPill(m)+'<span id="savest-'+m.id+'" style="margin-left:auto">'+saveBadge(m.id)+'</span></div><div class="muted small">'+esc(m.summary)+'</div></div>'+
     '<label class="switch" title="Turn '+esc(m.name)+(m.enabled?' off':' on')+'"><input type="checkbox" data-mod="'+m.id+'" '+(m.enabled?'checked':'')+(m.busy?' disabled':'')+'><span></span></label></div>';
   if(m.error) h+='<div class="banner crit" style="margin-top:12px"><svg class="s-critical"><use href="#i-bad"/></svg><div>'+esc(m.error)+'</div></div>';
@@ -661,6 +662,56 @@ const MODR={
      ((c.ignore||[]).length?'<div>Ignored programs</div><div>'+c.ignore.map(x=>'<div class="row small"><span>'+esc(x)+'</span><button class="link" data-act="patch-unignore" data-n="'+esc(x)+'">remove</button></div>').join('')+'</div>':'')+
      '<div></div><div><button class="primary" data-act="patch-save">Save</button></div></div></details>';
    return h},
+ firewall(m){const s=m.status||{},c=m.settings||{};let h='';
+   if(m.running){
+     const lv={good:['i-ok','s-good'],info:['i-info','s-info'],warn:['i-warn','s-warning'],bad:['i-bad','s-critical']};
+     const sc=s.score==null?'-':s.score;
+     h+='<div class="modsec">'+kv4([['Firewall',s.all_on?'<span class="s-good">On (all profiles)</span>':'<span class="s-critical">OFF on some networks</span>'],['Network safety','<span class="'+(sc>=90?'s-good':sc>=70?'s-warning':'s-critical')+'">'+sc+'/100</span>'],['Active profile',esc((s.active||[]).join(', ')||'-')],['Guard',(c.enforce!==false?'keeps firewall on':'off')+((s.guard||{}).reenabled?' · re-enabled '+s.guard.reenabled+'×':'')]])+'</div>';
+     h+='<div class="modsec"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Network safety</h3><div class="row"><button class="ghost" data-act="fw-refresh">Re-check</button>'+((s.safety||[]).some(x=>x.fix&&(x.level==='bad'||x.level==='warn'))?'<button class="primary" data-act="fw-fixall">Fix all</button>':'')+'</div></div>'+
+       (s.safety||[]).map(x=>{const [ic,cl]=lv[x.level]||lv.info;return '<div class="row" style="align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--grid)">'+icon(ic,cl,'')+'<div style="flex:1"><div>'+esc(x.title)+'</div>'+(x.detail?'<div class="muted small">'+esc(x.detail)+'</div>':'')+'</div>'+(x.fix&&x.level!=='good'?'<button class="ghost" data-act="fw-fix" data-id="'+esc(x.fix)+'">Fix</button>':'')+'</div>'}).join('')+'</div>';
+     h+='<div class="modsec"><h3>Firewall state</h3><table><tr><th>Network type</th><th>Firewall</th><th>Incoming (default)</th><th>Outgoing (default)</th><th>Logging</th></tr>'+(s.profiles||[]).map(p=>'<tr><td><b>'+esc(p.name)+'</b>'+((s.active||[]).includes(p.name)?' <span class="pill on">in use</span>':'')+(p.shields?' <span class="rk blocked">shields up</span>':'')+'</td><td>'+sel('fwp-en-'+p.name,[['on','On'],['off','Off']],p.on?'on':'off')+'</td><td>'+sel('fwp-in-'+p.name,[['Block','Block'],['Allow','Allow']],p.inbound)+'</td><td>'+sel('fwp-out-'+p.name,[['Allow','Allow'],['Block','Block']],p.outbound)+'</td><td class="small">'+(p.log_blocked==='True'?'blocked':'')+(p.log_allowed==='True'?(p.log_blocked==='True'?' + ':'')+'allowed':'')+(p.log_blocked!=='True'&&p.log_allowed!=='True'?'<span class="muted">off</span>':'')+'</td></tr>').join('')+'</table>'+
+       '<h3 style="margin-top:14px">Networks</h3><table><tr><th>Network</th><th>Adapter</th><th>Treated as</th><th></th></tr>'+(s.networks||[]).map(n=>'<tr><td>'+esc(n.name)+'</td><td class="small">'+esc(n.alias)+'</td><td>'+(n.profile==='Public'?'<span class="s-good">Public (strict)</span>':esc(n.profile)+' (trusted)')+'</td><td>'+(n.profile==='Domain'?'':'<button class="link" data-act="fw-net" data-i="'+n.index+'" data-c="'+(n.profile==='Public'?'Private':'Public')+'">Make '+(n.profile==='Public'?'Private':'Public')+'</button>')+'</td></tr>').join('')+'</table>'+
+       ((s.wifi||[]).length?'<div class="small muted" style="margin-top:6px">Wi-Fi: '+s.wifi.map(w=>esc(w.ssid+' · '+w.authentication+' · '+(w.signal||''))).join('; ')+'</div>':'')+'</div>';
+     h+='<div class="modsec"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Exposure - programs listening on the network</h3><button class="ghost" data-act="fw-exp">Refresh</button></div><div id="fwExp" style="margin-top:8px">'+renderFwExp()+'</div></div>';
+     h+='<div class="modsec"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Rules</h3><div class="row">'+sel('fwRd',[['all','In + out'],['in','Inbound'],['out','Outbound']],FWF.d)+sel('fwRa',[['all','Allow + block'],['allow','Allow'],['block','Block']],FWF.a)+sel('fwRe',[['on','Enabled'],['off','Disabled'],['all','All']],FWF.e)+sel('fwRs',[['all','All rules'],['custom','Programs & custom'],['nav','Made by nAV'],['windows','Windows built-in']],FWF.s)+'<input type="text" id="fwRq" placeholder="Search…" value="'+esc(FWF.q)+'" style="width:150px"></div></div><div id="fwRules" style="margin-top:8px">'+renderFwRules()+'</div>'+
+       '<details class="more" data-k="fwadd"><summary>Add a rule / block a program</summary><div class="setgrid" style="margin-top:10px">'+
+       '<div>Block a program</div><div class="row"><input type="text" id="fwBp" placeholder="C:\\path\\to\\program.exe" style="flex:1;min-width:240px">'+sel('fwBd',[['both','In + out'],['out','Outgoing only'],['in','Incoming only']],'both')+'<button class="primary" data-act="fw-block">Block</button></div>'+
+       '<div>New rule</div><div><div class="row"><input type="text" id="fwNn" placeholder="Rule name" style="width:200px">'+sel('fwNd',[['in','Inbound'],['out','Outbound']],'in')+sel('fwNa',[['Block','Block'],['Allow','Allow']],'Block')+sel('fwNp',[['TCP','TCP'],['UDP','UDP'],['Any','Any protocol']],'TCP')+'</div>'+
+       '<div class="row" style="margin-top:6px"><input type="text" id="fwNl" placeholder="Local ports (e.g. 3389 or Any)" style="width:190px"><input type="text" id="fwNr" placeholder="Remote ports" style="width:130px"><input type="text" id="fwNip" placeholder="Remote IPs (Any, LocalSubnet, 1.2.3.0/24)" style="width:230px"></div>'+
+       '<div class="row" style="margin-top:6px"><input type="text" id="fwNprog" placeholder="Program (optional)" style="flex:1;min-width:240px">'+sel('fwNpr',[['Any','All networks'],['Public','Public only'],['Private','Private only'],['Private,Domain','Private + Domain']],'Any')+'<button class="primary" data-act="fw-add">Add rule</button></div></div></div></details></div>';
+     h+='<div class="modsec"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Firewall log</h3><div class="row">'+sel('fwLf',[['all','Everything'],['DROP','Blocked'],['ALLOW','Allowed'],['in','Incoming'],['out','Outgoing']],FWL.f)+'<input type="text" id="fwLq" placeholder="IP, port, program…" value="'+esc(FWL.q)+'" style="width:160px"><button class="ghost" data-act="fw-log">Refresh</button></div></div><div id="fwLog" style="margin-top:8px">'+renderFwLog()+'</div></div>';
+   }
+   h+='<details class="more" data-k="fwset"><summary>Settings</summary><div class="setgrid" style="margin-top:10px">'+
+     '<div>Guard</div><div>'+chk('fwEnf','Keep the firewall on - switch it back on if anything turns it off',c.enforce!==false)+chk('fwAl','Alert me when a program adds a rule that lets the network in',c.alert_new_rules!==false)+'</div>'+
+     '<div>Logging</div><div>'+chk('fwLb','Log blocked connections',c.log_blocked!==false)+chk('fwLa','Log allowed connections (busy log)',!!c.log_allowed)+'</div>'+
+     '<div>Public networks</div><div>'+chk('fwSh','Shields up - block ALL incoming connections on public networks, even for allowed programs',!!c.public_shields)+'</div>'+
+     '<div></div><div><button class="primary" data-act="fw-save">Save</button></div></div></details>';
+   return h},
+ tools(m){const s=m.status||{};let h='';
+   if(m.running){
+     const groups={};(s.tweaks||[]).forEach(t=>(groups[t.group]=groups[t.group]||[]).push(t));
+     h+='<div class="modsec"><h3>Windows settings</h3>'+Object.entries(groups).map(([g,ts])=>'<div class="small muted" style="margin-top:8px">'+esc(g)+'</div>'+ts.map(t=>'<label class="opt" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" data-tw="'+esc(t.id)+'"'+(t.on?' checked':'')+'><span><b>'+esc(t.title)+'</b><div class="muted small">'+esc(t.desc)+(t.note?' <i>'+esc(t.note)+'</i>':'')+'</div></span></label>').join('')).join('')+
+       '<div class="row" style="margin-top:10px"><button class="ghost" data-act="tl-explorer">Restart Explorer</button><button class="ghost" data-act="tl-copilot">Remove Copilot app</button></div></div>';
+     const rb=(s.repairs||[]).some(r=>r.reboot&&r.job&&r.job.state==='done');
+     h+='<div class="modsec"><h3>Repair &amp; reset</h3>'+(rb?'<div class="banner warn"><svg class="s-warning"><use href="#i-warn"/></svg><div>Restart Windows to finish the network repair. <button class="primary" data-act="tl-reboot">Restart in 60 s</button> <button class="link" data-act="tl-noreboot">cancel restart</button></div></div>':'')+
+       '<table><tr><th>Tool</th><th>Status</th><th></th></tr>'+(s.repairs||[]).map(r=>{const j=r.job||{};return '<tr><td><b>'+esc(r.title)+'</b><div class="muted small">'+esc(r.desc)+'</div>'+(j.output?'<details class="more" data-k="tlo-'+r.id+'"><summary class="small">Output</summary><pre class="mono small" style="white-space:pre-wrap;max-height:240px;overflow:auto">'+esc(j.output)+'</pre></details>':'')+'</td><td class="small" style="white-space:nowrap">'+(j.state==='running'?'<span class="s-warning">Running'+(j.pct!=null?' '+Math.round(j.pct)+'%':'…')+'</span>':j.state==='done'?'<span class="s-good">✓ Done</span> '+ago(j.ended):j.state==='failed'?'<span class="s-critical">Failed</span>':'')+'</td><td><button class="'+(r.id==='firewall_reset'?'ghost':'primary')+'" data-act="tl-run" data-id="'+r.id+'" data-n="'+esc(r.title)+'"'+((s.running||[]).length?' disabled':'')+'>Run</button></td></tr>'}).join('')+'</table></div>';
+   }
+   return h},
+ identity(m){const s=m.status||{},c=m.settings||{};let h='';
+   if(m.running){
+     const br=(s.emails||[]).reduce((a,e)=>a+e.breaches.length,0);
+     h+='<div class="modsec">'+kv4([['Identity score','<span class="'+(s.score>=85?'s-good':s.score>=60?'s-warning':'s-critical')+'">'+s.score+'/100</span>'],['Monitored e-mails',fmt((s.emails||[]).length)],['Breaches found','<span class="'+(br?'s-critical':'s-good')+'">'+fmt(br)+'</span>'],['Last check',s.checked?ago(s.checked):'never']])+'</div>';
+     h+='<div class="modsec"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Data-breach monitor</h3><button class="ghost" data-act="id-check"'+(s.busy?' disabled':'')+'>'+(s.busy?'Checking…':'Check now')+'</button></div>'+
+       '<div class="row" style="margin-top:8px"><input type="text" id="idEm" placeholder="you@example.com" style="width:260px" autocomplete="off"><button class="primary" data-act="id-add">Add &amp; check</button><span class="muted small">Checked daily against public breach data (XposedOrNot). Stored only on this PC.</span></div>'+
+       (s.emails||[]).map(e=>'<div style="margin-top:10px;padding:8px;border:1px solid var(--grid);border-radius:8px"><div class="row"><b>'+esc(e.email)+'</b>'+(e.breaches.length?'<span class="rk '+(e.breaches.some(b=>b.data.includes('Passwords'))?'critical':'high')+'">'+e.breaches.length+' breach'+(e.breaches.length>1?'es':'')+'</span>':(e.checked?'<span class="rk none">no breaches found</span>':''))+(e.new&&e.new.length?'<span class="kev">'+e.new.length+' NEW</span>':'')+(e.error?'<span class="s-warning small">'+esc(e.error)+'</span>':'')+'<span class="muted small" style="margin-left:auto">'+(e.checked?'checked '+ago(e.checked):'')+'</span><button class="link" data-act="id-rm" data-e="'+esc(e.email)+'">remove</button></div>'+
+         (e.breaches.length?'<details class="more" data-k="idb-'+esc(e.email)+'"><summary class="small">Show breaches</summary>'+e.breaches.map(b=>'<div style="padding:6px 0;border-bottom:1px solid var(--grid)"><b>'+esc(b.name)+'</b> <span class="muted small">'+esc(b.domain)+' · '+esc(b.date)+(b.records?' · '+fmt(b.records)+' accounts':'')+'</span><div class="small">Exposed: '+b.data.map(d=>'<span class="'+(d==='Passwords'?'s-critical':'')+'">'+esc(d)+'</span>').join(', ')+'</div><div class="muted small">'+esc(b.details)+'</div></div>').join('')+'</details>':'')+'</div>').join('')+
+       ((s.advice||[]).length?'<div class="banner warn" style="margin-top:10px"><svg class="s-warning"><use href="#i-warn"/></svg><div><b>What to do</b>'+s.advice.map(a=>'<div class="small"><b>'+esc(a.data)+':</b> '+esc(a.do)+'</div>').join('')+'</div></div>':'')+'</div>';
+     h+='<div class="modsec"><h3>Has my password leaked?</h3><div class="row"><input type="password" id="idPw" placeholder="Type a password" style="width:260px" autocomplete="new-password"><button class="primary" data-act="id-pw">Check</button><span id="idPwOut" class="small"></span></div><div class="muted small" style="margin-top:4px">Only the first 5 characters of the password\'s SHA-1 hash leave this PC (Have I Been Pwned k-anonymity). The password is never sent or saved.</div></div>';
+     h+='<div class="modsec"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Privacy on this PC</h3><button class="primary" data-act="id-privall">Apply all</button></div>'+(s.privacy||[]).map(p=>'<label class="opt" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" data-pv="'+esc(p.id)+'"'+(p.on?' checked':'')+'><span><b>'+esc(p.title)+'</b><div class="muted small">'+esc(p.desc)+'</div></span></label>').join('')+
+       '<div class="small muted" style="margin-top:8px">More: <a href="https://haveibeenpwned.com/" target="_blank" rel="noopener">Have I Been Pwned</a> · <a href="https://myactivity.google.com/results-about-you" target="_blank" rel="noopener">Google "Results about you"</a> · <a href="https://account.microsoft.com/privacy" target="_blank" rel="noopener">Microsoft privacy dashboard</a></div></div>';
+   }
+   h+='<details class="more" data-k="idset"><summary>Settings</summary><div class="setgrid" style="margin-top:10px"><div>Check every</div><div class="row"><input type="number" id="idEvery" min="6" max="168" value="'+(c.check_every_hours||24)+'" style="width:80px"><span class="muted small">hours</span></div><div></div><div><button class="primary" data-act="id-save">Save</button></div></div></details>';
+   return h},
  vpn(m){const s=m.status||{},c=m.settings||{};let h='';
    if(m.running){
      const st=s.stats||{};
@@ -689,6 +740,53 @@ function renderDnsLog(){const d=DNSL.data;if(!d)return '<div class="muted small"
   return '<div class="muted small" style="margin-bottom:8px">'+fmt(d.total)+' lookups · <span class="s-good">'+fmt(c.allowed||0)+' allowed</span> · <span class="s-critical">'+fmt(c.blocked||0)+' blocked</span>'+(c.error?' · <span class="s-warning">'+fmt(c.error)+' errors</span>':'')+(d.rows.length<d.total?' · showing '+fmt(d.rows.length)+' matching':'')+'</div>'+
    '<div class="split"><div class="scroll">'+(d.rows.length?'<table><tr><th>Time</th><th>Domain</th><th>Type</th><th>Result</th><th>Why</th><th class="num">ms</th><th></th></tr>'+d.rows.map(r=>'<tr><td class="small" style="white-space:nowrap">'+(DNSL.day?'':'')+tm(r.t)+'</td><td class="mono small" style="overflow-wrap:anywhere">'+esc(r.d)+'</td><td class="small muted">'+esc(r.q)+'</td><td><span class="rk '+r.r+'">'+r.r+'</span>'+(r.nx?' <span class="muted small">no such name</span>':'')+'</td><td class="small muted">'+esc(r.src||'')+'</td><td class="num small">'+(r.ms??'')+'</td><td style="white-space:nowrap">'+(r.r==='blocked'?'<button class="link" data-act="web-allow" data-d="'+esc(r.rule||r.d)+'">Allow</button>':'<button class="link" data-act="dl-block" data-d="'+esc(r.d)+'">Block</button>')+'</td></tr>').join('')+'</table>':'<div class="empty">No lookups match.</div>')+'</div>'+
    '<div><h3>Top domains</h3>'+top(d.top||[],'')+'<h3 style="margin-top:12px">Top blocked</h3>'+top(d.top_blocked||[],'s-critical')+'</div></div>'}
+/* ---------- firewall / tools / identity ---------- */
+const FWF={d:'all',a:'all',e:'on',s:'custom',q:''},FWL={f:'DROP',q:''};let FWR={rules:[],t:0},FWX={rows:null,t:0},FWG={rows:null,t:0};
+async function refreshFw(force){
+  if(force||!FWR.t||Date.now()-FWR.t>30000){const r=await api('/api/modules/firewall/action',{name:'rules',args:{}});if(!r.error){FWR={rules:r.rules,t:Date.now()};const el=$('#fwRules');if(el)el.innerHTML=renderFwRules()}}
+  if(force||!FWX.t||Date.now()-FWX.t>30000){const r=await api('/api/modules/firewall/action',{name:'exposure',args:{}});if(!r.error){FWX={rows:r.listening,t:Date.now()};const el=$('#fwExp');if(el)el.innerHTML=renderFwExp()}}
+  if(force||!FWG.t||Date.now()-FWG.t>15000)await refreshFwLog()}
+async function refreshFwLog(){const r=await api('/api/modules/firewall/action',{name:'log',args:{filter:FWL.f,q:FWL.q,limit:300}});if(!r.error){FWG={...r,t:Date.now()};const el=$('#fwLog');if(el)el.innerHTML=renderFwLog()}}
+function renderFwExp(){if(!FWX.rows)return '<div class="muted small">Loading…</div>';
+  const rows=FWX.rows.filter(x=>x.open.length||x.risky);if(!rows.length)return '<div class="empty">✓ Nothing is reachable from the network.</div>';
+  return '<div class="scroll"><table><tr><th>Program</th><th>Port</th><th>Reachable?</th><th></th></tr>'+rows.map(x=>'<tr><td><b>'+esc(x.process)+'</b>'+(x.risky?' <span class="rk high">'+esc(x.risky)+'</span>':'')+'<div class="muted small mono">'+esc(x.path||'')+'</div></td><td class="mono small">'+x.proto+' '+x.port+'</td><td class="small">'+(x.open.length?'<span class="s-warning">yes - '+esc(x.open_on.join('/'))+'</span><div class="muted">'+x.open.map(esc).join('<br>')+'</div>':'<span class="s-good">no - firewall blocks it</span>')+'</td><td>'+(x.open.length&&x.path&&!/\\(svchost|lsass|services|wininit)\.exe$/i.test(x.path)?'<button class="ghost" data-act="fw-blockin" data-p="'+esc(x.path)+'" data-n="'+esc(x.process)+'">Block incoming</button>':'')+'</td></tr>').join('')+'</table></div>'}
+function renderFwRules(){if(!FWR.t)return '<div class="muted small">Loading…</div>';const q=FWF.q.toLowerCase();
+  const rows=FWR.rules.filter(r=>(FWF.d==='all'||r.dir===FWF.d)&&(FWF.a==='all'||r.action===FWF.a)&&(FWF.e==='all'||(FWF.e==='on')===r.enabled)&&(FWF.s==='all'||(FWF.s==='nav'?r.own:FWF.s==='custom'?!r.group_raw||r.own:!!r.group_raw&&!r.own))&&(!q||(r.name+' '+r.app+' '+r.group+' '+r.lport+' '+r.rport).toLowerCase().includes(q)));
+  rows.sort((a,b)=>(b.own-a.own)||a.name.localeCompare(b.name));
+  if(!rows.length)return '<div class="empty">No rules match.</div>';
+  return '<div class="muted small">'+rows.length+' of '+FWR.rules.length+' rules</div><div class="scroll"><table><tr><th>Rule</th><th>Dir</th><th>Action</th><th>Ports</th><th>Networks</th><th></th></tr>'+rows.slice(0,300).map(r=>'<tr'+(r.enabled?'':' style="opacity:.55"')+'><td><b>'+esc(r.name)+'</b>'+(r.store==='policy'?' <span class="pill">policy</span>':'')+'<div class="muted small mono">'+esc(r.app||r.svc||r.group||'')+'</div></td><td>'+(r.dir==='in'?'In':'Out')+'</td><td><span class="rk '+(r.action==='block'?'blocked':'allowed')+'">'+esc(r.action)+'</span></td><td class="mono small">'+esc(r.protocol)+(r.lport!=='Any'?' L:'+esc(r.lport):'')+(r.rport!=='Any'?' R:'+esc(r.rport):'')+(r.remote!=='Any'?'<div class="muted">'+esc(r.remote).slice(0,60)+'</div>':'')+'</td><td class="small">'+esc(r.profiles)+'</td><td style="white-space:nowrap">'+(r.store==='local'?'<button class="link" data-act="fw-rt" data-id="'+esc(r.id)+'" data-on="'+(r.enabled?0:1)+'">'+(r.enabled?'Disable':'Enable')+'</button>'+(!r.group_raw||r.own?' <button class="link" data-act="fw-rdel" data-id="'+esc(r.id)+'" data-n="'+esc(r.name)+'">Delete</button>':''):'')+'</td></tr>').join('')+'</table></div>'+(rows.length>300?'<div class="muted small">Showing 300 - search to narrow down</div>':'')}
+function renderFwLog(){if(!FWG.t)return '<div class="muted small">Loading…</div>';
+  if(!FWG.logging)return '<div class="banner warn"><svg class="s-warning"><use href="#i-warn"/></svg><div>Firewall logging is off. <button class="primary" data-act="fw-fix" data-id="log">Turn on logging of blocked connections</button></div></div>';
+  if(!FWG.rows.length)return '<div class="empty">'+esc(FWG.error||'No entries yet.')+'</div>';
+  const top=(t,arr)=>arr&&arr.length?'<div class="small"><b>'+t+'</b> '+arr.map(([k,n])=>esc(k)+' <span class="muted">×'+n+'</span>').join(' · ')+'</div>':'';
+  return top('Top blocked sources:',FWG.top_src)+top('Top blocked ports:',FWG.top_port)+'<div class="muted small">'+fmt(FWG.total)+' entries · '+esc(FWG.file)+'</div><div class="scroll"><table><tr><th>Time</th><th>Action</th><th>Dir</th><th>From</th><th>To</th><th>Program</th></tr>'+FWG.rows.map(r=>'<tr><td class="small mono">'+esc(r.t)+'</td><td><span class="rk '+(r.action==='DROP'?'blocked':'allowed')+'">'+(r.action==='DROP'?'blocked':'allowed')+'</span></td><td>'+esc(r.dir)+'</td><td class="mono small">'+esc(r.src)+':'+esc(r.sport)+'</td><td class="mono small">'+esc(r.dst)+':'+esc(r.dport)+' <span class="muted">'+esc(r.proto)+'</span></td><td class="small">'+esc(r.proc||(r.pid&&r.pid!=='-'?'pid '+r.pid:''))+'</td></tr>').join('')+'</table></div>'}
+async function extAct(a,b){
+  const fw=(n,args)=>modAct('firewall',n,args),done=(r,msg)=>{if(!r.error)toast('✓ '+msg);setTimeout(()=>loadModules(true),700)};
+  if(a==='fw-refresh'){toast('Checking…');await fw('state');FWX.t=0;refreshFw();loadModules(true)}
+  else if(a==='fw-fix'){done(await fw('fix',{id:b.dataset.id}),'Fixed');FWG.t=0;setTimeout(()=>refreshFw(true),1500)}
+  else if(a==='fw-fixall'){if(!confirm('Apply all recommended firewall fixes?'))return;const r=await fw('fix_all');done(r,'Applied '+((r.fixed||[]).length)+' fix(es)')}
+  else if(a==='fw-net'){if(!confirm('Treat this network as '+b.dataset.c+'?'+(b.dataset.c==='Private'?'\n\nOnly do this for your own home network.':'')))return;done(await fw('network',{index:+b.dataset.i,category:b.dataset.c}),'Network is now '+b.dataset.c)}
+  else if(a==='fw-exp'){FWX.t=0;refreshFw()}
+  else if(a==='fw-log'){refreshFwLog()}
+  else if(a==='fw-rt'){const r=await fw(b.dataset.on==='1'?'rule_enable':'rule_disable',{id:b.dataset.id});if(!r.error){toast('✓ Rule '+(b.dataset.on==='1'?'enabled':'disabled'));refreshFw(true)}}
+  else if(a==='fw-rdel'){if(!confirm('Delete firewall rule "'+b.dataset.n+'"?'))return;const r=await fw('rule_delete',{id:b.dataset.id});if(!r.error){toast('✓ Deleted');refreshFw(true)}}
+  else if(a==='fw-blockin'){if(!confirm('Block all incoming connections to '+b.dataset.n+'?'))return;const r=await fw('block_app',{path:b.dataset.p,dir:'in'});if(!r.error){toast('✓ Blocked incoming for '+b.dataset.n);refreshFw(true)}}
+  else if(a==='fw-block'){const p=$('#fwBp').value.trim();if(!p)return toast('Enter the program path');const r=await fw('block_app',{path:p,dir:$('#fwBd').value});if(!r.error){toast('✓ Blocked');$('#fwBp').value='';refreshFw(true)}}
+  else if(a==='fw-add'){const r=await fw('rule_add',{name:$('#fwNn').value.trim(),dir:$('#fwNd').value,action:$('#fwNa').value,protocol:$('#fwNp').value,lport:$('#fwNl').value.trim()||'Any',rport:$('#fwNr').value.trim()||'Any',remote:$('#fwNip').value.trim()||'Any',program:$('#fwNprog').value.trim(),profiles:$('#fwNpr').value});if(!r.error){toast('✓ Rule added');['#fwNn','#fwNl','#fwNr','#fwNip','#fwNprog'].forEach(i=>$(i).value='');refreshFw(true)}}
+  else if(a==='fw-save'){await modSave('firewall',{enforce:$('#fwEnf').checked,alert_new_rules:$('#fwAl').checked,log_blocked:$('#fwLb').checked,log_allowed:$('#fwLa').checked,public_shields:$('#fwSh').checked})}
+  else if(a==='tl-run'){const id=b.dataset.id;const warn={firewall_reset:'This DELETES all custom firewall rules and restores Windows defaults. Continue?',network_reset:'This resets TCP/IP and proxy settings (static IPs are lost) and needs a restart. Continue?',winsock_reset:'Reset Winsock? A restart is needed afterwards.'}[id]||('Run '+b.dataset.n+'?');if(!confirm(warn))return;const r=await modAct('tools','run',{id});if(!r.error){toast('Started: '+b.dataset.n);setTimeout(()=>loadModules(true),600)}}
+  else if(a==='tl-explorer'){if(!confirm('Restart Windows Explorer? The taskbar disappears for a few seconds.'))return;done(await modAct('tools','restart_explorer'),'Explorer restarted')}
+  else if(a==='tl-copilot'){if(!confirm('Uninstall the Copilot app for your account?'))return;const r=await modAct('tools','remove_copilot_app');if(!r.error)toast('Copilot app: '+r.result)}
+  else if(a==='tl-reboot'){if(!confirm('Restart the PC in 60 seconds? Save your work.'))return;done(await modAct('tools','restart_pc'),'Restarting in 60 s')}
+  else if(a==='tl-noreboot'){done(await modAct('tools','cancel_restart'),'Restart cancelled')}
+  else if(a==='id-add'){const e=$('#idEm').value.trim();if(!e)return;toast('Checking '+e+'…');const r=await modAct('identity','add_email',{email:e});if(!r.error){toast(r.breaches?'⚠ '+e+' found in '+r.breaches+' breach(es)':'✓ '+e+' - no breaches found');loadModules(true)}}
+  else if(a==='id-rm'){if(!confirm('Stop monitoring '+b.dataset.e+'?'))return;done(await modAct('identity','remove_email',{email:b.dataset.e}),'Removed')}
+  else if(a==='id-check'){done(await modAct('identity','check'),'Checking all addresses…')}
+  else if(a==='id-pw'){const i=$('#idPw'),pw=i.value;if(!pw)return;i.value='';const o=$('#idPwOut');o.textContent='Checking…';const r=await modAct('identity','password',{password:pw});
+    o.innerHTML=r.error?'':r.count?'<span class="s-critical">⚠ Seen '+fmt(r.count)+' times in leaks - don\'t use this password anywhere.</span>':'<span class="s-good">✓ Not found in any known leak.</span>'}
+  else if(a==='id-privall'){if(!confirm('Apply all privacy settings?'))return;done(await modAct('identity','privacy_all'),'Privacy settings applied')}
+  else if(a==='id-save'){await modSave('identity',{check_every_hours:+$('#idEvery').value||24})}
+}
 /* ---------- software & updates ---------- */
 const PF={f:'attention',q:''};let PATCH={rows:[],t:0,busy:false},PCVE={};
 async function refreshPatch(force){if(PATCH.busy||(!force&&Date.now()-PATCH.t<8000))return;PATCH.busy=true;
@@ -702,7 +800,8 @@ function renderPatch(){if(!PATCH.t)return '<div class="muted small">Loading…</
    let h='<tr><td><b>'+esc(r.name)+'</b><div class="muted small">'+esc(r.publisher||'')+'</div></td><td class="mono small">'+esc(r.version)+'</td><td class="mono small">'+(r.update?'<span class="s-good">'+esc(r.update)+'</span>':'<span class="muted">-</span>')+'</td>'+
     '<td style="white-space:nowrap"><span class="rk '+r.risk+'">'+(r.risk==='none'?(r.cpe?'no known CVEs':'not checked'):r.risk)+'</span>'+(r.kev?'<span class="kev" title="On CISA\'s Known Exploited Vulnerabilities list - attackers are using it">EXPLOITED</span>':'')+(r.cve_count?'<div class="small muted">'+r.cve_count+' CVE'+(r.cve_count>1?'s':'')+' · max '+r.max_score.toFixed(1)+'</div>':'')+'</td>'+
     '<td style="white-space:nowrap">'+(r.winget_id?(j.state==='updating'?'<span class="s-warning small">Updating…</span>':'<button class="'+(RO[r.risk]>=3?'primary':'ghost')+'" data-act="patch-up" data-id="'+esc(r.winget_id)+'" data-n="'+esc(r.name)+'">Update</button>'+(j.state==='failed'?' <span class="s-critical small" title="'+esc(j.output||'')+'">failed</span>':j.state==='done'?' <span class="s-good small">✓ updated</span>':'')):'')+
-    (r.cve_count?' <button class="link" data-act="patch-cves" data-n="'+esc(r.name)+'">CVEs</button>':'')+' <button class="link" data-act="'+(r.ignored?'patch-unignore':'patch-ignore')+'" data-n="'+esc(r.name)+'">'+(r.ignored?'Unignore':'Ignore')+'</button></td></tr>';
+    (r.cve_count?' <button class="link" data-act="patch-cves" data-n="'+esc(r.name)+'">CVEs</button>':'')+' <button class="link" data-act="'+(r.ignored?'patch-unignore':'patch-ignore')+'" data-n="'+esc(r.name)+'">'+(r.ignored?'Unignore':'Ignore')+'</button>'+
+    (r.can_uninstall?(()=>{const u=r.ujob||{};return u.state==='removing'?' <span class="s-warning small">Removing…</span>':' <button class="link" style="color:var(--critical,#d33)" data-act="patch-rm" data-n="'+esc(r.name)+'" data-v="'+esc(r.version)+'">Uninstall</button>'+(u.state==='failed'?' <span class="s-critical small" title="'+esc(u.output||'')+'">not removed</span>':'')})():'')+'</td></tr>';
    if(PCVE[r.name])h+='<tr><td colspan="5" style="background:var(--surface-2)">'+(PCVE[r.name].cves||[]).map(c=>'<div style="padding:4px 0;border-bottom:1px solid var(--grid)"><a href="https://nvd.nist.gov/vuln/detail/'+esc(c.id)+'" target="_blank" rel="noopener" class="mono">'+esc(c.id)+'</a> <span class="rk '+(c.kev?'critical':c.score>=9?'critical':c.score>=7?'high':c.score>=4?'medium':'low')+'">'+c.score.toFixed(1)+'</span>'+(c.kev?'<span class="kev">EXPLOITED</span>':'')+' <span class="muted small">'+esc(c.published)+'</span><div class="small muted">'+esc(c.summary)+'</div></div>').join('')+'<div class="small muted" style="margin-top:4px">Matched as <span class="mono">'+esc(PCVE[r.name].cpe||'')+'</span> in the NIST NVD</div></td></tr>';
    return h}).join('')+'</table></div>'+(rows.length>300?'<div class="muted small">Showing 300 of '+rows.length+'</div>':'')}
 const lines=id=>$(id).value.split(/[\n,]+/).map(x=>x.trim()).filter(Boolean);
@@ -712,6 +811,15 @@ $('#modGrid').addEventListener('change',async e=>{
   if(t.dataset.act==='vpn-auto'){await modSave('vpn',{auto_connect:t.dataset.n});return}
   if(t.id==='dlFilter'||t.id==='dlDay'){DNSL[t.id==='dlFilter'?'filter':'day']=t.value;DNSL.t=0;refreshDnsLog(true);return}
   if(t.id==='pfF'){PF.f=t.value;const el=$('#patchTbl');if(el)el.innerHTML=renderPatch();return}
+  if(t.dataset.tw){t.disabled=true;const r=await modAct('tools','tweak',{id:t.dataset.tw,on:t.checked});t.disabled=false;if(!r.error)toast('✓ Saved'+(r.note?' - '+r.note:''));else t.checked=!t.checked;return}
+  if(t.dataset.pv){t.disabled=true;const r=await modAct('identity','privacy',{id:t.dataset.pv,on:t.checked});t.disabled=false;if(!r.error)toast('✓ Saved');else t.checked=!t.checked;return}
+  if(/^fwp-(en|in|out)-/.test(t.id)){const [,k,p]=t.id.split('-');const args={profile:p};if(k==='en'){if(t.value==='off'&&!confirm('Turn the Windows Firewall OFF for '+p+' networks? Your PC will be exposed.')){t.value='on';return}args.enabled=t.value==='on'}else args[k==='in'?'inbound':'outbound']=t.value;
+    if(k==='out'&&t.value==='Block'&&!confirm('Block ALL outgoing connections on '+p+' networks? Only programs with an outbound Allow rule will reach the internet.')){t.value='Allow';return}
+    if(k==='in'&&t.value==='Allow'&&!confirm('Allow all unsolicited incoming connections on '+p+' networks? Not recommended.')){t.value='Block';return}
+    const r=await modAct('firewall','profile',args);if(!r.error)toast('✓ '+p+' profile updated');setTimeout(()=>loadModules(true),800);return}
+  if(['fwRd','fwRa','fwRe','fwRs'].includes(t.id)){FWF[t.id.slice(3)]=t.value;const el=$('#fwRules');if(el)el.innerHTML=renderFwRules();return}
+  if(t.id==='fwLf'){FWL.f=t.value;refreshFwLog();return}
+  if(['fwBd','fwNd','fwNa','fwNp','fwNpr'].includes(t.id))return;
   // settings: checkboxes and drop-downs save immediately; text fields save with the Save button
   const card=t.closest('.card.mod');if(!card)return;const id=card.id.slice(4);
   const box=t.closest('details.more')||t.closest('.modsec');const btn=box&&box.querySelector('button.primary[data-act$="save"],button.primary[data-act="x-save2"]');
@@ -721,9 +829,13 @@ $('#modGrid').addEventListener('change',async e=>{
 $('#modGrid').addEventListener('input',e=>{const t=e.target;
   if(t.id==='dlQ'){DNSL.q=t.value;clearTimeout(DNSL.h);DNSL.h=setTimeout(()=>{DNSL.t=0;refreshDnsLog(true)},300);return}
   if(t.id==='pfQ'){PF.q=t.value;const el=$('#patchTbl');if(el)el.innerHTML=renderPatch();return}
+  if(t.id==='fwRq'){FWF.q=t.value;const el=$('#fwRules');if(el)el.innerHTML=renderFwRules();return}
+  if(t.id==='fwLq'){FWL.q=t.value;clearTimeout(FWL.h);FWL.h=setTimeout(refreshFwLog,350);return}
+  if(/^(fwBp|fwN|idEm|idPw)/.test(t.id))return;
   const card=t.closest('.card.mod');if(card&&/TEXTAREA|INPUT/.test(t.tagName)&&t.type!=='checkbox'&&t.closest('details.more')){const id=card.id.slice(4);if(!DIRTY[id]){DIRTY[id]=true;setSaveState(id,'dirty')}}});
 $('#modGrid').addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b||b.tagName==='INPUT')return;const a=b.dataset.act;
+  if(/^(fw|tl|id)-/.test(a)){if(b.tagName==='BUTTON')b.disabled=true;try{await extAct(a,b)}finally{b.disabled=false}return}
   if(a==='rt-pause'){await api('/api/realtime',{pause:15});toast('Real-time protection paused for 15 minutes')}
   else if(a==='mw-quick'){await api('/api/scan',{kind:'quick'});toast('Quick scan started - see the Scan tab')}
   else if(a==='mw-update'){await api('/api/update',{});toast('Signature update started')}
@@ -742,6 +854,8 @@ $('#modGrid').addEventListener('click',async e=>{
   else if(a==='patch-upall'||a==='patch-upsec'){const sec=a==='patch-upsec';if(!confirm(sec?'Install updates for all programs with known vulnerabilities?':'Install ALL available updates? Programs being updated may close.'))return;
     const r=await modAct('patch','update_all',{security_only:sec});toast(r.error?'⚠ '+r.error:(r.count?'Updating '+r.count+' program(s) one by one…':'Nothing to update'));PATCH.t=0}
   else if(a==='patch-cves'){const n=b.dataset.n;if(PCVE[n]){delete PCVE[n]}else{const r=await modAct('patch','cves',{name:n});if(!r.error)PCVE[n]=r}const el=$('#patchTbl');if(el)el.innerHTML=renderPatch();return}
+  else if(a==='patch-rm'){const n=b.dataset.n;if(!confirm('Uninstall '+n+' '+b.dataset.v+'?\n\nIts uninstaller will start. Some programs ask you to confirm in their own window.'))return;
+    const r=await modAct('patch','uninstall',{name:n,version:b.dataset.v});toast(r.error?'⚠ '+r.error:(r.kind==='interactive'?'Uninstaller started for '+n+' - follow its window':'Removing '+n+'…'));PATCH.t=0;setTimeout(()=>{PATCH.t=0;refreshPatch&&refreshPatch(true)},1500)}
   else if(a==='patch-ignore'||a==='patch-unignore'){await modAct('patch',a.slice(6),{name:b.dataset.n});toast('✓ '+(a==='patch-ignore'?'Ignoring ':'No longer ignoring ')+b.dataset.n);PATCH.t=0}
   else if(a==='patch-save'){await modSave('patch',{auto_update:$('#paAuto').value,check_every_hours:+$('#paEvery').value||24,notify:$('#paNt').checked,nvd_api_key:$('#paKey').value.trim()});return}
   else if(a==='rw-kill'||a==='rw-resume'||a==='rw-trust'){await modAct('ransomware',a.slice(3),{pid:+b.dataset.pid});toast('Done')}

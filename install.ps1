@@ -182,7 +182,7 @@ foreach ($l in $StartLnk, $DeskLnk) {
 }
 New-Item -Path $UninstKey -Force | Out-Null
 $ps = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
-$vals = @{ DisplayName = "nAV"; Publisher = "nir-hl"; DisplayVersion = "0.5.0"; DisplayIcon = $ico;
+$vals = @{ DisplayName = "nAV"; Publisher = "nir-hl"; DisplayVersion = "0.6.0"; DisplayIcon = $ico;
            InstallLocation = $Dest; URLInfoAbout = "https://github.com/nirli-439/nAV";
            UninstallString = "`"$ps`" -NoProfile -ExecutionPolicy Bypass -File `"$Dest\install.ps1`" -Uninstall" }
 foreach ($k in $vals.Keys) { Set-ItemProperty -Path $UninstKey -Name $k -Value $vals[$k] }

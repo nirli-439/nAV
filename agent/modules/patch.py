@@ -14,6 +14,7 @@ import json
 import logging
 import os
 import re
+import subprocess
 import threading
 import time
 import urllib.error
@@ -33,6 +34,35 @@ NOISE = re.compile(r"\((x64|x86|64-bit|32-bit|amd64|arm64|[a-z]{2}-[a-z]{2}|remo
                    r"\b(x64|x86|64-bit|32-bit|amd64|arm64|version|v?\d+(\.\d+)+[a-z0-9.-]*|build \d+)\b", re.I)
 TOK = re.compile(r"[a-z0-9+#]+")
 RISK_ORDER = ["none", "low", "medium", "high", "critical"]
+GUID = re.compile(r"\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}")
+MSI_CMD = re.compile(r'(?i)^\s*"?(?:[a-z]:\\[^"]*\\)?msiexec(?:\.exe)?"?\s+/[ix]\s*(\{[0-9a-f-]{36}\})')
+PRIVATE = ("uninst", "quiet", "msi", "no_remove")
+
+
+def can_uninstall(app):
+    return bool(app.get("uninst") or app.get("quiet") or app.get("msi")) and not app.get("no_remove") \
+        and not is_self(app)
+
+
+def is_self(app):
+    return app.get("name", "").lower().startswith("nav ") or app.get("name", "") == "nAV" or \
+        "\\program files\\nav" in (app.get("location") or "").lower()
+
+
+def uninstall_command(app):
+    """How to remove a program: MSI product code (msiexec /x, progress bar only), else the
+    vendor's silent uninstall command, else the vendor's normal uninstaller (it may ask questions)."""
+    m = MSI_CMD.match(app.get("uninst") or "")
+    code = app.get("msi") or (m.group(1) if m else "")
+    if code:
+        return ["msiexec.exe", "/x", code, "/passive", "/norestart"], "msi"
+    for s in (app.get("quiet"), app.get("uninst")):
+        if s and re.match(r"(?i)^\s*winget(\.exe)?\s+uninstall\s", s):       # portable winget packages
+            return [winget_exe()] + s.split()[1:] + ["--silent", "--disable-interactivity",
+                                                      "--accept-source-agreements"], "silent"
+    if app.get("quiet"):
+        return app["quiet"], "silent"
+    return app.get("uninst"), "interactive"
 
 
 def _tokens(s):
@@ -153,9 +183,13 @@ def inventory():
                     continue
                 seen.add(key)
                 d = str(v.get("InstallDate") or "")
+                msi = sub if v.get("WindowsInstaller") == 1 and GUID.fullmatch(sub) else ""
                 out.append({"name": name, "version": ver, "publisher": str(v.get("Publisher") or "").strip(),
                             "installed": "%s-%s-%s" % (d[:4], d[4:6], d[6:8]) if re.fullmatch(r"\d{8}", d) else "",
-                            "location": str(v.get("InstallLocation") or "").strip(), "scope": scope})
+                            "location": str(v.get("InstallLocation") or "").strip(), "scope": scope,
+                            "uninst": str(v.get("UninstallString") or "").strip(),
+                            "quiet": str(v.get("QuietUninstallString") or "").strip(), "msi": msi,
+                            "no_remove": v.get("NoRemove") == 1})
     out.sort(key=lambda a: a["name"].lower())
     return out
 
@@ -205,6 +239,7 @@ class PatchManagement(Module):
         self.stage = ""
         self.progress = [0, 0]
         self.jobs = {}                 # winget id -> {state, t, output}
+        self.ujobs = {}                # program name (lower) -> uninstall job
         self.state = self._load("state.json", {"apps": [], "updates": [], "vulns": {}, "checked": 0,
                                                "winget_checked": 0, "notified": []})
         self.cpe = self._load("cpe-map.json", {})
@@ -412,7 +447,9 @@ class PatchManagement(Module):
             top = max((c["score"] for c in cves), default=0.0)
             kev = any(c["kev"] for c in cves)
             u = self._match_update(a, ups)
-            out.append(dict(a, update=u["available"] if u else "", winget_id=u["id"] if u else "",
+            out.append(dict({k: x for k, x in a.items() if k not in PRIVATE},
+                            can_uninstall=can_uninstall(a), ujob=self.ujobs.get(a["name"].lower()),
+                            update=u["available"] if u else "", winget_id=u["id"] if u else "",
                             cve_count=len(cves), max_score=top, kev=kev, risk=risk_of(top, kev),
                             cpe=v.get("cpe"), cve_checked=v.get("t", 0), ignored=a["name"].lower() in ignore,
                             job=self.jobs.get(u["id"]) if u else None))
@@ -460,6 +497,44 @@ class PatchManagement(Module):
             self.jobs[wid] = {"state": "failed", "t": time.time(), "output": str(e)}
         return self.jobs[wid]
 
+    def _uninstall(self, app):
+        key = app["name"].lower()
+        cmd, kind = uninstall_command(app)
+        self.ujobs[key] = {"state": "removing", "t": time.time(), "kind": kind, "output": ""}
+        log.info("uninstall %s (%s): %s", app["name"], kind, cmd)
+        try:
+            p = subprocess.Popen(cmd, close_fds=True)     # visible: the vendor uninstaller may ask questions
+            try:
+                rc = p.wait(timeout=3600)
+            except subprocess.TimeoutExpired:
+                rc = None
+            # many uninstallers copy themselves to %TEMP% and exit at once - wait until the entry disappears
+            gone = False
+            for _ in range(240):
+                still = [a for a in inventory() if a["name"].lower() == key and a["version"] == app["version"]]
+                if not still:
+                    gone = True
+                    break
+                if rc is not None and rc not in (0, 3010, 1641) and kind == "msi":
+                    break
+                if self.stop_ev.wait(5):
+                    break
+            if gone:
+                st, msg = "done", "Removed " + app["name"]
+            else:
+                st, msg = "failed", "%s was not removed (cancelled or failed%s)" % (
+                    app["name"], ", exit code %s" % rc if rc not in (None, 0) else "")
+        except Exception as e:
+            st, msg = "failed", "%s: could not start the uninstaller: %s" % (app["name"], e)
+        self.ujobs[key] = {"state": st, "t": time.time(), "kind": kind, "output": msg}
+        self.event("patch", "info" if st == "done" else "warning", msg, "", {"version": app["version"]},
+                   notify=self.cfg().get("notify", True))
+        try:
+            self.state["apps"] = inventory()
+            self._save("state.json", self.state)
+        except Exception:
+            log.exception("inventory after uninstall")
+
     def _update_many(self, items):
         for wid, name in items:
             if self.stop_ev.is_set():
@@ -489,6 +564,10 @@ class PatchManagement(Module):
 
     def start(self):
         self.stop_ev.clear()
+        try:
+            self.state["apps"] = inventory()       # fast (registry only); picks up uninstall info
+        except Exception:
+            log.exception("inventory")
         threading.Thread(target=self._loop, daemon=True, name="patch").start()
 
     def stop(self):
@@ -551,6 +630,19 @@ class PatchManagement(Module):
                 self.jobs[wid] = {"state": "updating", "t": time.time(), "output": ""}
             threading.Thread(target=self._update_many, args=(todo,), daemon=True).start()
             return {"ok": True, "count": len(todo)}
+        if name == "uninstall":
+            n, ver = (args.get("name") or "").strip(), (args.get("version") or "").strip()
+            # the command always comes from the registry, never from the request
+            app = next((a for a in inventory() if a["name"] == n and a["version"] == ver), None)
+            if not app:
+                return {"ok": False, "error": "program not found - it may already be removed"}
+            if not can_uninstall(app):
+                return {"ok": False, "error": "this program cannot be removed from here"}
+            if (self.ujobs.get(n.lower()) or {}).get("state") == "removing":
+                return {"ok": False, "error": "already removing"}
+            self.ujobs[n.lower()] = {"state": "removing", "t": time.time(), "kind": "", "output": ""}
+            threading.Thread(target=self._uninstall, args=(app,), daemon=True, name="uninstall").start()
+            return {"ok": True, "kind": uninstall_command(app)[1]}
         if name in ("ignore", "unignore"):
             n = (args.get("name") or "").strip()
             lst = [x for x in self.cfg().get("ignore", []) if x.lower() != n.lower()]

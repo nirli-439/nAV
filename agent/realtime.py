@@ -1,6 +1,7 @@
 """Real-time protection: directory watchers (ReadDirectoryChangesW), a settle/debounce
 stage, scanner threads, and removable-drive monitoring."""
 import collections
+import ctypes
 import logging
 import os
 import queue
@@ -52,16 +53,37 @@ class Watcher(threading.Thread):
                 break
             for act, rel in changes:
                 if act in (1, 3, 5):       # added, modified, renamed-to
-                    self.sink(os.path.join(self.root, rel))
+                    try:
+                        self.sink(os.path.join(self.root, rel))
+                    except Exception:      # never let one bad event kill the watcher
+                        log.exception("watch %s: event %s", self.root, rel)
 
     def stop(self):
+        """Never blocks. ReadDirectoryChangesW is a synchronous call on another thread, and
+        CloseHandle on its directory handle waits until the next change in that folder -
+        on a quiet folder (C:\\Windows\\Temp) that can be days. So cancel the pending
+        read with CancelSynchronousIo first, and close the handle on a helper thread."""
         self.running = False
+        threading.Thread(target=self._close, daemon=True, name="unwatch:" + self.root).start()
+
+    def _close(self):
         try:
-            win32file.CancelIoEx(self.handle, None) if hasattr(win32file, "CancelIoEx") else None
+            if self.native_id and self.is_alive():
+                k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+                k32.OpenThread.restype = ctypes.c_void_p
+                h = k32.OpenThread(0x0001, False, self.native_id)      # THREAD_TERMINATE
+                if h:
+                    for _ in range(20):
+                        if not self.is_alive():
+                            break
+                        k32.CancelSynchronousIo(ctypes.c_void_p(h))
+                        self.join(0.1)
+                    k32.CloseHandle(ctypes.c_void_p(h))
         except Exception:
-            pass
+            log.exception("unwatch %s", self.root)
         try:
-            win32api.CloseHandle(self.handle)
+            if self.handle:
+                win32api.CloseHandle(self.handle)
         except Exception:
             pass
 
@@ -72,6 +94,7 @@ class RealTime:
         self.watchers = {}
         self.pending = {}                 # path -> last event time
         self.plock = threading.Lock()
+        self.life = threading.RLock()     # start/stop/restart run one at a time
         self.q = queue.Queue(maxsize=20000)
         self.queued = set()
         self.recent = collections.OrderedDict()   # (path,size,mtime) -> ts
@@ -95,6 +118,10 @@ class RealTime:
         self.excl_names = {n.lower() for n in c.get("exclude_dir_names", [])}
 
     def start(self):
+        with self.life:
+            self._start()
+
+    def _start(self):
         self.reload_config()
         self.enabled = True
         for p in self.cfg["watch_paths"]:
@@ -105,6 +132,16 @@ class RealTime:
                         {"paths": list(self.watchers)})
 
     def stop(self, reason="stopped"):
+        with self.life:
+            self._stop(reason)
+
+    def restart(self, reason="restarting with new settings"):
+        with self.life:
+            if self.enabled:
+                self._stop(reason)
+                self._start()
+
+    def _stop(self, reason="stopped"):
         self.enabled = False
         for w in list(self.watchers.values()):
             w.stop()
@@ -126,6 +163,7 @@ class RealTime:
         if path in self.watchers or not os.path.isdir(path):
             return
         w = Watcher(path, self.on_event)
+        w._t0 = time.time()
         self.watchers[path] = w
         w.start()
 
@@ -239,6 +277,22 @@ class RealTime:
                     self.drives = now
             except Exception:
                 log.exception("drive poll")
+            self._heal()
             time.sleep(3)
+
+    def _heal(self):
+        """Watchdog: restart any watcher thread that died while protection is on."""
+        if not self.enabled:
+            return
+        try:
+            for p, w in list(self.watchers.items()):
+                if not w.is_alive() and self.watchers.get(p) is w:
+                    if time.time() - getattr(w, "_t0", 0) < 30:
+                        continue
+                    log.warning("watcher for %s died - restarting", p)
+                    self.watchers.pop(p, None)
+                    self._watch(p)
+        except Exception:
+            log.exception("watch heal")
 
     on_new_drive = None   # set by main: fn(root) -> starts a scan job

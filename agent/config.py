@@ -109,6 +109,10 @@ DEFAULTS = {
         "vpn": {"enabled": True, "auto_connect": "", "use_web_dns": True},
         "patch": {"enabled": True, "auto_update": "off", "check_every_hours": 24, "notify": True,
                   "nvd_api_key": "", "ignore": []},
+        "firewall": {"enabled": True, "enforce": True, "alert_new_rules": True, "log_blocked": True,
+                     "log_allowed": False, "log_kb": 16384, "public_shields": False, "check_seconds": 60},
+        "tools": {"enabled": True},
+        "identity": {"enabled": True, "emails": [], "check_every_hours": 24},
     },
 }
 

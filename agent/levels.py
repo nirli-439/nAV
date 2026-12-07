@@ -17,7 +17,7 @@ import store
 log = logging.getLogger("levels")
 ALL_RULES = ["office_child", "pdf_child", "browser_child", "ps_cradle", "ps_encoded_hidden",
              "lolbin_download", "script_attachment", "lsass_dump"]
-MODULE_IDS = ["realtime", "malware", "web", "ransomware", "exploit", "patch"]
+MODULE_IDS = ["realtime", "malware", "web", "ransomware", "exploit", "patch", "firewall"]
 
 
 def _rules(mode):
@@ -96,6 +96,16 @@ PRESETS = {
                         "patch": {"enabled": True, "auto_update": "all", "check_every_hours": 6}},
         }},
 }
+# Windows Firewall guard (nAV never switches the Windows Firewall itself off)
+_FW = {"off": {"enabled": False, "public_shields": False},
+       "normal": {"enabled": True, "enforce": True, "alert_new_rules": True, "log_blocked": True, "public_shields": False},
+       "hardcore": {"enabled": True, "enforce": True, "alert_new_rules": True, "log_blocked": True, "public_shields": False},
+       "pentagon": {"enabled": True, "enforce": True, "alert_new_rules": True, "log_blocked": True, "public_shields": True}}
+for _k, _v in _FW.items():
+    PRESETS[_k]["values"]["modules"]["firewall"] = _v
+PRESETS["normal"]["desc"] += " Firewall guard keeps Windows Firewall on and logs blocked connections."
+PRESETS["pentagon"]["desc"] += " On public networks all incoming connections are blocked (shields up)."
+
 ORDER = ["off", "normal", "hardcore", "pentagon"]
 
 
