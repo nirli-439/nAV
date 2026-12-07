@@ -110,6 +110,7 @@ class AppUpdater:
                 os.remove(str(exe) + ".part")
                 raise RuntimeError("downloaded installer doesn't match GitHub's SHA-256 - deleted it")
             os.replace(str(exe) + ".part", exe)
+            self.trust_installer(exe, want)
             self.st.update(state="installing", progress=100)
             store.add_event("update", "info", "Installing nAV %s" % self.st["latest"], str(exe), "appupdate")
             actions.notify("Updating nAV to %s" % self.st["latest"],
@@ -123,6 +124,17 @@ class AppUpdater:
             return {"error": str(e)}
         finally:
             self._busy.release()
+
+    def trust_installer(self, exe, sha256):
+        """The installer is verified against GitHub's SHA-256, so don't let the heuristics flag it:
+        allowlist its hash, and for a few minutes the setup loader Inno unpacks into %TEMP%
+        (is-XXXX.tmp\\nAV-Setup-<ver>.tmp - a new hash every build, gone after setup)."""
+        try:
+            store.allow_add(sha256, str(exe), "nAV %s installer (SHA-256 verified)" % self.st["latest"])
+        except Exception:
+            log.exception("allowlist installer")
+        tmp = os.environ.get("TEMP") or os.path.join(os.environ.get("LOCALAPPDATA", ""), "Temp")
+        actions.trust_temporarily(os.path.join(tmp, "is-*.tmp", exe.stem + ".tmp"), 900)
 
     def _run(self, exe):
         from modules import ps

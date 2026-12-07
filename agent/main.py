@@ -104,6 +104,8 @@ class Agent:
             import tray as traymod
             self.tray = traymod.Tray(self)
             actions.notify_cb = self.tray.notify
+        if _has_webview():                   # nAV's own notification window instead of the Windows toast
+            actions.notify_cb = lambda title, msg: launch_app("--toast", "%.3f" % (time.time() - 3))
         actions.alert_cb = lambda since: launch_app("--alert", "%.3f" % since)
         self.modules = modules.Manager(self, MODULES)
         self.web = web.serve(self, self.port)
@@ -220,6 +222,14 @@ class Agent:
         if self.tray:
             self.tray.stop()
         os._exit(0)
+
+
+def _has_webview():
+    import importlib.util
+    try:
+        return importlib.util.find_spec("webview") is not None
+    except Exception:
+        return False
 
 
 def launch_app(*args):

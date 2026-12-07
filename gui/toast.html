@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>nAV notification</title>
+<style>
+:root{color-scheme:dark;--bg:#16181b;--s2:#212428;--b:rgba(255,255,255,.09);--t:#efefef;--t2:#9ea3a8;--blue:#338ced;--crit:#dc3c3d;--warn:#fbb315;--good:#53c556}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--t);font:13px/1.45 system-ui,"Segoe UI",sans-serif;overflow:hidden;user-select:none}
+#stack{display:flex;flex-direction:column}
+.n{position:relative;display:flex;gap:11px;padding:12px 12px 13px 15px;border-bottom:1px solid var(--b);cursor:pointer;
+   animation:in .28s cubic-bezier(.2,.8,.2,1);transition:background .15s}
+.n:last-child{border-bottom:0}
+.n:hover{background:var(--s2)}
+.n:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--c)}
+.n.out{animation:out .22s ease forwards}
+.ic{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;flex:none;font-size:17px;
+    background:color-mix(in srgb,var(--c) 17%,transparent);color:var(--c)}
+.tx{flex:1;min-width:0}
+.meta{display:flex;align-items:center;gap:6px;color:var(--t2);font-size:11.5px;margin-bottom:2px}
+.meta img{width:13px;height:13px}.meta b{color:var(--t);font-weight:600}
+.ti{font-weight:650;font-size:13.5px;line-height:1.3;overflow-wrap:anywhere}
+.ms{color:#c9cdd1;margin-top:3px;white-space:pre-line;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.x{align-self:flex-start;background:none;border:0;color:var(--t2);font-size:14px;cursor:pointer;width:24px;height:24px;border-radius:6px;flex:none}
+.x:hover{background:rgba(255,255,255,.08);color:var(--t)}
+.bar{position:absolute;left:3px;right:0;bottom:0;height:2px;background:var(--c);opacity:.45;transform-origin:left;animation:shrink linear forwards}
+.n:hover .bar{animation-play-state:paused}
+.more{padding:7px 15px;color:var(--t2);font-size:12px;border-top:1px solid var(--b);cursor:pointer}
+.more:hover{color:var(--t)}
+@keyframes in{from{opacity:0;transform:translateX(24px)}to{opacity:1;transform:none}}
+@keyframes out{to{opacity:0;transform:translateX(30px)}}
+@keyframes shrink{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important}}
+</style>
+</head>
+<body>
+<div id="stack"></div>
+<script>
+const SINCE=+new URLSearchParams(location.search).get('since')||Date.now()/1000-5;
+const MAX=3, SEV={critical:['var(--crit)','⛔'],error:['var(--crit)','⛔'],high:['var(--crit)','⛔'],warning:['var(--warn)','⚠'],info:['var(--blue)','ℹ'],good:['var(--good)','✓']};
+const CAT={threats:'Threats',scans:'Scans',updates:'Updates',modules:'Modules',protection:'Protection',web:'Web',vpn:'VPN',privacy:'Privacy',ai:'AI Defence'};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const api=(p,b)=>fetch(p,b?{method:'POST',headers:{'Content-Type':'application/json','X-Akeso':'1'},body:JSON.stringify(b)}:{}).then(r=>r.json());
+const seen=new Set(), queue=[], live=new Map(); let idle=0, hover=false;
+const stack=document.getElementById('stack');
+const py=()=>window.pywebview&&window.pywebview.api;
+function fit(){clearTimeout(fit.t);fit.t=setTimeout(()=>{const h=Math.ceil(stack.getBoundingClientRect().height);if(h&&py())py().fit(h,window.devicePixelRatio||1)},60)}
+function show(x){
+  const [c,ic]=SEV[x.severity]||SEV.info, life=x.severity==='critical'?20000:x.severity==='warning'?12000:7000;
+  const d=document.createElement('div');d.className='n';d.style.setProperty('--c',c);
+  d.innerHTML='<div class="ic">'+ic+'</div><div class="tx"><div class="meta"><img src="/nav.png" alt=""><b>nAV</b><span>· '+esc(CAT[x.category]||x.category||'')+'</span></div>'+
+    '<div class="ti">'+esc(x.title)+'</div>'+(x.message?'<div class="ms">'+esc(x.message)+'</div>':'')+'</div>'+
+    '<button class="x" title="Dismiss">✕</button><div class="bar" style="animation-duration:'+life+'ms"></div>';
+  d.querySelector('.x').onclick=e=>{e.stopPropagation();drop(x.id)};
+  d.onclick=()=>{api('/api/notifications/read',{id:x.id}).catch(()=>{});if(py())py().open(x.category||'');drop(x.id)};
+  d.querySelector('.bar').addEventListener('animationend',()=>drop(x.id));
+  stack.prepend(d);live.set(x.id,d);fit();
+}
+function drop(id){const d=live.get(id);if(!d||d.classList.contains('out'))return;d.classList.add('out');
+  setTimeout(()=>{d.remove();live.delete(id);if(queue.length&&live.size<MAX)show(queue.shift());fit()},220)}
+async function poll(){
+  try{const r=await api('/api/notifications?limit=15');
+    r.items.filter(x=>x.ts>=SINCE&&!seen.has(x.id)).sort((a,b)=>a.id-b.id).forEach(x=>{seen.add(x.id);live.size<MAX?show(x):queue.push(x)});
+  }catch(e){}
+  if(!live.size&&!queue.length){if(++idle>=2&&py())return py().close()}else idle=0;
+  setTimeout(poll,1000);
+}
+document.addEventListener('mouseenter',()=>hover=true);document.addEventListener('mouseleave',()=>hover=false);
+window.addEventListener('pywebviewready',()=>{fit()});
+new ResizeObserver(()=>fit()).observe(stack);
+poll();
+</script>
+</body>
+</html>

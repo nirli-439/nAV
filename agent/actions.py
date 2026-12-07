@@ -236,12 +236,28 @@ def foreign_platform_hit(path, result):
     return not head.startswith(_FOREIGN_MAGIC)
 
 
+# short-lived trust for files a verified nAV update unpacks (the Inno setup loader in %TEMP%)
+_temp_trust = []                    # [(normcased fnmatch pattern, expires)]
+
+
+def trust_temporarily(pattern, seconds):
+    _temp_trust[:] = [t for t in _temp_trust if t[1] > time.time()]
+    _temp_trust.append((os.path.normcase(os.path.normpath(pattern)), time.time() + seconds))
+
+
+def temp_trusted(path):
+    n, now = os.path.normcase(os.path.normpath(path)), time.time()
+    return any(exp > now and fnmatch.fnmatch(n, p) for p, exp in _temp_trust)
+
+
 def is_allowed(path, result=None):
     if path_excluded(path) or foreign_platform_hit(path, result):
         return True
+    soft = result and result.get("scanner_id") in ("yara", "heuristic")
+    if soft and temp_trusted(path):
+        return True
     # ponytail: any valid publisher clears YARA/heuristic hits (stolen-cert malware slips through);
     # exact hash / signature matches still apply. Add a publisher blocklist if that ever bites.
-    soft = result and result.get("scanner_id") in ("yara", "heuristic")
     if soft and fpdb.rule_suppressed(result.get("malware_name")):
         return True
     if soft and validly_signed(path):

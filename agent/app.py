@@ -259,7 +259,7 @@ def window(url=URL):
         return browser_fallback()
     storage = os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "nAV", "webview")
     os.makedirs(storage, exist_ok=True)
-    w = webview.create_window(TITLE, url, width=1380, height=900, min_size=(1000, 680),
+    w = webview.create_window(TITLE, url, width=1380, height=900, min_size=(720, 560),
                               background_color="#0f1115", text_select=True)
 
     def on_shown():
@@ -298,11 +298,78 @@ def alert(since):
         def close(self):
             w.destroy()
 
+        def scale(self, dpr=1):             # size in CSS px: the page renders at the monitor's scale
+            k = max(1.0, float(dpr or 1)) / sc
+            if k > 1.01:
+                ww, hh = int(W * k), int(H * k)
+                w.resize(ww, hh)
+                w.move(int(wa.right / sc) - ww - M, int(wa.bottom / sc) - hh - M)
+
     w = webview.create_window("nAV alert", URL + "alert.html?since=" + since, width=W, height=H,
                               x=int(wa.right / sc) - W - M, y=int(wa.bottom / sc) - H - M,
                               frameless=True, on_top=True, resizable=False, background_color="#151719",
                               js_api=Api())
     w.events.shown += lambda: winsound.MessageBeep(0x10)                 # MB_ICONHAND
+    webview.start(gui="edgechromium", private_mode=True)
+
+
+TOAST_HASH = {"threats": "events", "scans": "scan", "updates": "settings", "modules": "protection",
+              "protection": "protection", "web": "m-web", "vpn": "m-vpn", "privacy": "m-privacy", "ai": "m-ai"}
+
+
+def toast(since):
+    """nAV-styled notification stack (bottom-right, on top, doesn't take focus) instead of the
+    Windows toast. One window shows every notification; a second launch exits - the open window
+    picks new ones up itself and closes once they've all been dismissed or timed out."""
+    ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\nAVToast")
+    if ctypes.windll.kernel32.GetLastError() == 183:
+        return
+    import webview
+    from ctypes import wintypes
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+    except Exception:
+        pass
+    wa = wintypes.RECT()
+    user32.SystemParametersInfoW(0x30, 0, ctypes.byref(wa), 0)          # SPI_GETWORKAREA (physical px)
+    sc = user32.GetDpiForSystem() / 96.0
+    W, M = 380, 14
+    right, bottom = int(wa.right / sc) - W - M, int(wa.bottom / sc) - M          # first guess, fixed by fit()
+    ha = user32.FindWindowW(None, "nAV alert")
+    if ha:                                                               # sit above a detection pop-up
+        r = wintypes.RECT()
+        user32.GetWindowRect(ha, ctypes.byref(r))
+        bottom = int(r.top / sc) - 10
+
+    lock, want, k = threading.Lock(), [0], [1.0]
+
+    class Api:
+        def fit(self, h, dpr=1):
+            """h: content height in CSS px. WebView2 renders at the monitor's scale (devicePixelRatio)
+            while the window is sized in pixels, so convert - else text wraps and cards get cut off."""
+            k[0] = max(1.0, float(dpr or 1)) / sc
+            want[0] = max(40, min(600, int(h)))
+            with lock:
+                while True:
+                    h = want[0]
+                    ww, hh = int(W * k[0]), int(h * k[0])
+                    w.resize(ww, hh)
+                    w.move(int(wa.right / sc) - ww - M, bottom - hh)
+                    if want[0] == h:
+                        break
+
+        def open(self, category=""):
+            tab = TOAST_HASH.get(category or "", "")
+            subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), "--no-splash"] + (["--tab", tab] if tab else []),
+                             creationflags=NO_WINDOW)
+
+        def close(self):
+            w.destroy()
+
+    H = 96
+    w = webview.create_window("nAV notification", URL + "toast.html?since=" + since, width=W, height=H,
+                              x=right, y=bottom - H, frameless=True, on_top=True, resizable=False,
+                              focus=False, shadow=True, easy_drag=False, background_color="#16181b", js_api=Api())
     webview.start(gui="edgechromium", private_mode=True)
 
 
@@ -325,10 +392,15 @@ def main():
     if "--alert" in args:
         alert(args[args.index("--alert") + 1])
         return
+    if "--toast" in args:
+        toast(args[args.index("--toast") + 1])
+        return
     if "--sandbox" in args:
         sandbox(args[args.index("--sandbox") + 1])
         return
     url = URL
+    if "--tab" in args:
+        url, args = URL + "#" + args[args.index("--tab") + 1], args + ["--no-splash"]
     if "--scan" in args:
         if not scan_path(args[args.index("--scan") + 1]):
             return

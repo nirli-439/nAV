@@ -67,8 +67,8 @@ def make_handler(agent):
         def do_GET(self):
             path, _, qs = self.path.partition("?")
             q = dict(p.split("=", 1) for p in qs.split("&") if "=" in p)
-            if path in ("/", "/index.html", "/alert.html"):
-                b = (INDEX if path != "/alert.html" else INDEX.with_name("alert.html")).read_bytes()
+            if path in ("/", "/index.html", "/alert.html", "/toast.html"):
+                b = (INDEX if path in ("/", "/index.html") else INDEX.with_name(path[1:])).read_bytes()
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(b)))

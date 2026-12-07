@@ -46,6 +46,7 @@ const SINCE=+new URLSearchParams(location.search).get('since')||Date.now()/1000-
 const LIVE={realtime:'Real-time protection',process:'Program start check',driver:'Kernel driver (before it ran)'};
 let Q=[], i=0, seen=new Set(), MIN=90, busy=false;
 const close=()=>window.pywebview?pywebview.api.close():window.close();
+window.addEventListener('pywebviewready',()=>{try{pywebview.api.scale&&pywebview.api.scale(window.devicePixelRatio||1)}catch(e){}});
 
 function engine(d){const s=d.scanner_id;
   return s==='heuristic'?'Heuristics - score '+Math.round(d.heuristic_score||0)+'/100':s==='yara'?'YARA rule':s==='hash'?'Known-malware hash':s==='builtin'?'Test signature (EICAR)':esc(s||'signature')}

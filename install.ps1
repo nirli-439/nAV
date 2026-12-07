@@ -127,6 +127,7 @@ New-Item -ItemType Directory -Force -Path $Dest, "$Dest\bin" | Out-Null
 Write-Host "Copying Python runtime from $srcPy ..."
 robocopy $srcPy "$Dest\python" /MIR /NFL /NDL /NJH /NJS /NP /XD __pycache__ | Out-Null
 Write-Host "Installing agent dependencies into the private runtime..."
+& $py -I -m ensurepip --default-pip | Out-Null      # the source Python may come without pip (no-op if present)
 & $py -I -m pip install --disable-pip-version-check -q --no-warn-script-location pywin32 pystray pillow psutil pywebview
 if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
 $Version = (Get-Content "$Repo\VERSION" -Raw).Trim()

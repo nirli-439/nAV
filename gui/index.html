@@ -188,6 +188,37 @@ nav button{transition:background .15s,color .15s,box-shadow .2s}
 .card{transition:border-color .2s}
 .toast{animation:toastIn .25s ease}
 tr.clickable td,td{transition:background .15s}
+
+/* ---------- responsive: icon rail + compact layout on narrow windows ---------- */
+@media(max-width:1180px){
+  body{grid-template-columns:64px minmax(0,1fr)}
+  aside{padding:14px 8px}
+  .brand{font-size:0;justify-content:center;padding:4px 0 14px}
+  nav .navh{font-size:0;padding:6px 0;border-top:1px solid var(--border);margin:6px 8px 0}
+  nav button{font-size:0;justify-content:center;padding:10px 0;position:relative}
+  nav button .ni{font-size:17px;width:auto}
+  nav .nd{position:absolute;top:7px;right:9px;margin:0}
+  nav .badge{position:absolute;top:2px;right:2px;font-size:10px;min-width:16px;line-height:16px;padding:0 4px}
+  nav button.on{box-shadow:inset 3px 0 0 var(--series-1)}
+  header{padding:10px 18px}
+  main{padding:16px 16px 48px;gap:14px}
+}
+@media(max-width:860px){
+  .hero{flex-wrap:wrap}.hero .row{width:100%}
+  .card{padding:14px;overflow-x:auto}
+}
+@media(max-width:560px){.tiles{grid-template-columns:1fr}}
+/* ---------- feedback ---------- */
+button.working{pointer-events:none;opacity:.75;position:relative}
+button.working:after{content:"";display:inline-block;width:11px;height:11px;margin-left:7px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite;vertical-align:-1px}
+.toast{display:flex!important;align-items:flex-start;gap:9px;box-shadow:0 10px 30px rgba(0,0,0,.45);border-left:3px solid var(--series-1);transition:opacity .2s,transform .2s;opacity:0;transform:translateY(8px);pointer-events:none}
+.toast.show{opacity:1;transform:none;pointer-events:auto}
+.toast.err{border-left-color:var(--critical)}.toast.ok{border-left-color:var(--good)}
+.toast .tx{flex:1;overflow-wrap:anywhere}
+.toast .tc{background:none;border:0;color:var(--text-secondary);cursor:pointer;font-size:13px;padding:0 2px}
+#netBar{position:fixed;top:0;left:0;right:0;height:2px;z-index:50;background:linear-gradient(90deg,transparent,var(--series-1),transparent);background-size:40% 100%;background-repeat:no-repeat;animation:netbar 1s linear infinite;opacity:0;transition:opacity .2s}
+#netBar.on{opacity:1}
+@keyframes netbar{from{background-position:-40% 0}to{background-position:140% 0}}
 @media (prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}
 .pvrow{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:10px 0;border-bottom:1px solid var(--grid)}
 .pvh{font-size:12px;font-weight:600;color:var(--text-secondary);margin-top:16px}
@@ -356,7 +387,7 @@ tr.clickable td,td{transition:background .15s}
 </section>
 </main>
 </div>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast"><span class="tx"></span><button class="tc" title="Dismiss">✕</button></div><div id="netBar"></div>
 
 <script>
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -367,8 +398,23 @@ const dur=s=>s==null?'—':s<60?s.toFixed(1)+' s':s<3600?Math.floor(s/60)+'m '+M
 const ago=t=>{const s=Date.now()/1000-t;return s<60?'just now':s<3600?Math.round(s/60)+' min ago':s<86400?Math.round(s/3600)+' h ago':Math.round(s/86400)+' d ago'};
 const when=t=>new Date(t*1000).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
 const icon=(id,cls,text)=>'<span class="status '+cls+'"><svg><use href="#'+id+'"/></svg>'+esc(text)+'</span>';
-const api=(p,b)=>fetch(p,b?{method:'POST',headers:{'Content-Type':'application/json','X-Akeso':'1'},body:JSON.stringify(b)}:{}).then(r=>r.json());
-function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',4000)}
+// api(): POSTs give instant feedback - the clicked button shows a spinner, a thin bar runs along the top,
+// and a failure (agent down, timeout, error reply) shows up as a red toast instead of nothing happening.
+let LASTBTN=null, NET=0;
+document.addEventListener('click',e=>{const b=e.target.closest('button');LASTBTN=b&&!b.closest('nav')?{b,t:Date.now()}:null},true);
+function net(d){NET+=d;$('#netBar').classList.toggle('on',NET>0)}
+function api(p,b,opt={}){
+  const post=!!b, ctl=new AbortController(), tm=setTimeout(()=>ctl.abort(),opt.timeout||(post?120000:20000));
+  const btn=post&&LASTBTN&&Date.now()-LASTBTN.t<400?LASTBTN.b:null; LASTBTN=null;
+  if(btn)btn.classList.add('working'); if(post)net(1);
+  return fetch(p,Object.assign(post?{method:'POST',headers:{'Content-Type':'application/json','X-Akeso':'1'},body:JSON.stringify(b)}:{},{signal:ctl.signal}))
+    .then(r=>r.json()).then(j=>{if(post&&j&&j.error&&!opt.quiet)toast(j.error,'err');return j})
+    .catch(e=>{if(post&&!opt.quiet)toast(e.name==='AbortError'?'The agent took too long to answer':'Can\'t reach the nAV agent','err');throw e})
+    .finally(()=>{clearTimeout(tm);if(btn)btn.classList.remove('working');if(post)net(-1)});
+}
+function toast(m,kind){const t=$('#toast');kind=kind||(/\b(fail|error|can't|cannot|denied)/i.test(m)?'err':/^✓|saved|done|started/i.test(m)?'ok':'');
+  t.querySelector('.tx').textContent=m;t.className='toast show '+kind;clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),kind==='err'?8000:4000)}
+document.addEventListener('click',e=>{if(e.target.closest('#toast .tc'))$('#toast').classList.remove('show')});
 let S=null, TAB='overview', MODPAGE='', EVK='', selScan=null;
 
 /* ---------- tabs (sidebar) ---------- */
@@ -385,8 +431,10 @@ function refreshTab(){({overview:loadOverview,protection:loadModules,scan:loadSc
 
 /* ---------- state (every 2s) ---------- */
 async function loadState(){
-  try{S=await api('/api/state')}catch(e){$('#hdrSub').textContent='Agent not reachable';$('#hdrStatus').innerHTML=icon('i-bad','s-critical','Agent offline');return}
-  const rt=S.realtime, sig=S.signatures.status||{}, today=S.today||{};
+  if(loadState.busy)return; loadState.busy=true;
+  try{S=await api('/api/state')}catch(e){loadState.busy=false;$('#hdrSub').textContent='Agent not reachable';$('#hdrStatus').innerHTML=icon('i-bad','s-critical','Agent offline');return}
+  loadState.busy=false;
+    const rt=S.realtime, sig=S.signatures.status||{}, today=S.today||{};
   const protectedNow=rt.enabled&&rt.active;
   $('#hdrSub').textContent='Agent v'+S.version+' · up '+dur(S.uptime)+(S.admin?'':' · not elevated');
   $('#hdrStatus').innerHTML=protectedNow?icon('i-ok','s-good','Protected'):rt.enabled?icon('i-warn','s-warning','Paused'):icon('i-bad','s-critical','Real-time protection off');
@@ -1044,10 +1092,12 @@ $('#modGrid').addEventListener('click',async e=>{
 
 /* ---------- notifications (bell) ---------- */
 const NCAT={threats:'Threats',scans:'Scans',updates:'Updates',modules:'Modules',protection:'Protection',web:'Web',vpn:'VPN',privacy:'Privacy',ai:'AI Defence'};
+const NHASH={threats:'events',scans:'scan',updates:'settings',modules:'protection',protection:'protection',web:'m-web',vpn:'m-vpn',privacy:'m-privacy',ai:'m-ai'};
 async function loadNotifs(){
   const n=await api('/api/notifications?limit=60');
   $('#npanel').innerHTML='<div class="nh"><b>Notifications</b><span><button class="link" id="nRead">Mark all read</button><button class="link" id="nClear">Clear</button></span></div>'+
-    (n.items.length?n.items.map(x=>'<div class="ni'+(x.read?'':' unread')+'">'+sevIcon(x)+'<div style="min-width:0"><div class="nt">'+esc(x.title)+'</div>'+(x.message?'<div class="nm">'+esc(x.message)+'</div>':'')+'<div class="nmeta">'+esc(NCAT[x.category]||x.category)+' · '+ago(x.ts)+'</div></div></div>').join(''):'<div class="empty">No notifications yet.</div>');
+    (n.items.length?n.items.map(x=>'<div class="ni'+(x.read?'':' unread')+'" data-cat="'+esc(x.category)+'" style="cursor:pointer">'+sevIcon(x)+'<div style="min-width:0"><div class="nt">'+esc(x.title)+'</div>'+(x.message?'<div class="nm">'+esc(x.message)+'</div>':'')+'<div class="nmeta">'+esc(NCAT[x.category]||x.category)+' · '+ago(x.ts)+'</div></div></div>').join(''):'<div class="empty">No notifications yet.</div>');
+  $$('#npanel .ni[data-cat]').forEach(d=>d.onclick=()=>{const h=NHASH[d.dataset.cat];if(h){$('#npanel').classList.add('hidden');route(h)}});
   $('#nRead').onclick=async()=>{await api('/api/notifications/read',{});loadNotifs();loadState()};
   $('#nClear').onclick=async()=>{await api('/api/notifications/clear',{});loadNotifs();loadState()};
 }
@@ -1055,7 +1105,12 @@ $('#bell').onclick=async e=>{e.stopPropagation();const p=$('#npanel');const open
 document.addEventListener('click',e=>{if(!e.target.closest('#npanel')&&!e.target.closest('#bell'))$('#npanel').classList.add('hidden')});
 
 /* ---------- boot ---------- */
-(async()=>{await loadState();if(location.hash==='#scan')$('#nav [data-tab=scan]').click();else loadOverview();setInterval(loadState,2000);setInterval(()=>{if(TAB==='protection')loadModules();},3000);setInterval(()=>{if(TAB==='overview')loadOverview();if(TAB==='events')loadEvents()},10000)})();
+function route(h){h=(h||'').replace(/^#/,'');if(!h)return false;const b=h.startsWith('m-')?$('#nav [data-m="'+h.slice(2)+'"]'):$('#nav [data-tab="'+h+'"]:not([data-m])');if(b){b.click();return true}return false}
+window.addEventListener('hashchange',()=>route(location.hash));
+$$('#nav button').forEach(b=>{const t=[...b.childNodes].find(n=>n.nodeType===3);if(t)b.title=t.textContent.trim()});
+const live=f=>()=>{if(!document.hidden)f()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){loadState();refreshTab()}});
+(async()=>{await loadState();if(!route(location.hash))loadOverview();setInterval(live(loadState),2000);setInterval(live(()=>{if(TAB==='protection')loadModules();}),3000);setInterval(()=>{if(TAB==='overview')loadOverview();if(TAB==='events')loadEvents()},10000)})();
 </script>
 </body>
 </html>
