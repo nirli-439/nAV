@@ -220,6 +220,11 @@ button.working:after{content:"";display:inline-block;width:11px;height:11px;marg
 #netBar.on{opacity:1}
 @keyframes netbar{from{background-position:-40% 0}to{background-position:140% 0}}
 @media (prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;z-index:40;animation:toastIn .18s ease}
+.mbox{width:min(560px,92vw);background:var(--surface-1);border:1px solid var(--border);border-radius:14px;padding:20px 22px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.fpopt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--border);border-radius:10px;margin-top:8px;cursor:pointer}
+.fpopt:hover{border-color:var(--series-1)}.fpopt input{margin-top:3px}
+button.sm{padding:4px 10px;font-size:12.5px}
 .pvrow{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:10px 0;border-bottom:1px solid var(--grid)}
 .pvh{font-size:12px;font-weight:600;color:var(--text-secondary);margin-top:16px}
 </style>
@@ -388,6 +393,7 @@ button.working:after{content:"";display:inline-block;width:11px;height:11px;marg
 </main>
 </div>
 <div class="toast" id="toast"><span class="tx"></span><button class="tc" title="Dismiss">✕</button></div><div id="netBar"></div>
+<div class="modal hidden" id="modal"></div>
 
 <script>
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -547,6 +553,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
   if(a==='reveal') r=await api('/api/reveal',{path:b.dataset.path});
   if(a==='allow'){if(!confirm('Allow this file? nAV will never flag this exact file (SHA-256) again.'))return;r=await api('/api/allow',{path:b.dataset.path});}
   if(a==='quarantine') r=await api('/api/quarantine/file',{path:b.dataset.path,name:b.dataset.name});
+  if(a==='qfp')return fpDialog(b.dataset.id);
   if(a==='restore'){if(!confirm('Restore this file to its original location and allow it from now on?'))return;r=await api('/api/quarantine/restore',{id:b.dataset.id});}
   if(a==='qdelete'){if(!confirm('Permanently delete this quarantined file?'))return;r=await api('/api/quarantine/delete',{id:b.dataset.id});}
   if(a==='unallow') r=await api('/api/allow/remove',{sha256:b.dataset.sha});
@@ -554,11 +561,27 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
 $('#dDelete').onclick=async()=>{if(!selScan||!confirm('Remove this scan from history?'))return;await api('/api/scan/delete',{id:selScan});selScan=null;$('#detail').classList.add('hidden');loadScans()};
 
 /* ---------- quarantine ---------- */
+let QV=[];
+function fpDialog(id){const x=QV.find(q=>q.id===id);if(!x)return;const soft=/^(yara|heur)/.test(x.signature_id||'');
+  $('#modal').innerHTML='<div class="mbox"><h2 style="margin:0 0 4px">Mark as false positive</h2><div class="muted small">nAV detected <b>'+esc(x.malware_name)+'</b> in</div><div class="mono small" style="margin:4px 0 14px;overflow-wrap:anywhere">'+esc(x.original_path)+'</div>'+
+    '<label class="fpopt"><input type="radio" name="fpa" value="restore" checked><span><b>Restore the file</b><div class="muted small">Put it back where it was. nAV allows this exact file from now on.</div></span></label>'+
+    '<label class="fpopt"><input type="radio" name="fpa" value="delete"><span><b>Delete it anyway</b><div class="muted small">It\'s safe, but you don\'t need it. If it comes back (e.g. you download it again) nAV won\'t flag it.</div></span></label>'+
+    (soft?'<label class="fpopt" style="margin-top:10px"><input type="checkbox" id="fpRule"><span><b>Also stop using the rule “'+esc(x.malware_name)+'”</b><div class="muted small">For rules that keep flagging clean files. It won\'t detect anything else with this rule either.</div></span></label>':
+      '<div class="muted small" style="margin-top:10px">This was an exact match for a known-malware fingerprint - only this file is allowed.</div>')+
+    '<div class="row" style="justify-content:flex-end;margin-top:16px"><button class="ghost" id="fpNo">Cancel</button><button class="primary" id="fpYes">Mark as false positive</button></div></div>';
+  $('#modal').classList.remove('hidden');
+  $('#fpNo').onclick=()=>$('#modal').classList.add('hidden');
+  $('#fpYes').onclick=async()=>{const act=document.querySelector('input[name=fpa]:checked').value;
+    if(act==='delete'&&!confirm('Delete this file permanently?'))return;
+    $('#fpYes').disabled=true;const r=await api('/api/quarantine/false_positive',{id,action:act,disable_rule:!!($('#fpRule')&&$('#fpRule').checked)});
+    $('#modal').classList.add('hidden');if(r.error||!r.ok)return toast('⚠ '+(r.error||'That did not work'));
+    toast('✓ Marked as false positive - '+(act==='delete'?'deleted':'restored to '+x.original_path));loadQuarantine();loadState()}}
 async function loadQuarantine(){
   const [q,al]=await Promise.all([api('/api/quarantine'),api('/api/allowlist')]);
   $('#qList').innerHTML=!q.length?'<div class="empty">'+icon('i-ok','s-good','Quarantine is empty')+'</div>':
-    '<table><tr><th>When</th><th>Detection</th><th>Original location</th><th class="num">Size</th><th></th></tr>'+q.sort((a,b)=>b.timestamp-a.timestamp).map(x=>'<tr><td style="white-space:nowrap">'+when(x.timestamp)+'</td><td>'+icon('i-bad','s-critical',x.malware_name)+'</td><td class="mono">'+esc(x.original_path)+'<div class="muted">sha256 '+esc(x.sha256.slice(0,16))+'…</div><div id="fp-'+esc(x.id)+'"></div></td><td class="num">'+bytes(x.file_size)+'</td><td style="white-space:nowrap"><button class="link" data-act="restore" data-id="'+esc(x.id)+'">Restore</button><button class="link" style="color:var(--crit-text)" data-act="qdelete" data-id="'+esc(x.id)+'">Delete</button></td></tr>').join('')+'</table>';
-  if(q.length)api('/api/quarantine/fp').then(fp=>Object.entries(fp).forEach(([id,why])=>{const el=document.getElementById('fp-'+id);if(el)el.innerHTML='<span class="rk medium">likely false positive</span> <span class="muted small">'+esc(why)+' - restore it if you trust it</span>'}));
+    '<table><tr><th>When</th><th>Detection</th><th>Original location</th><th class="num">Size</th><th></th></tr>'+q.sort((a,b)=>b.timestamp-a.timestamp).map(x=>'<tr><td style="white-space:nowrap">'+when(x.timestamp)+'</td><td>'+icon('i-bad','s-critical',x.malware_name)+'</td><td class="mono">'+esc(x.original_path)+'<div class="muted">sha256 '+esc(x.sha256.slice(0,16))+'…</div><div id="fp-'+esc(x.id)+'" style="font-family:var(--font);margin-top:4px"></div></td><td class="num">'+bytes(x.file_size)+'</td><td style="white-space:nowrap"><button class="ghost sm" id="fpb-'+esc(x.id)+'" data-act="qfp" data-id="'+esc(x.id)+'">False positive…</button> <button class="link" data-act="restore" data-id="'+esc(x.id)+'">Restore</button><button class="link" style="color:var(--crit-text)" data-act="qdelete" data-id="'+esc(x.id)+'">Delete</button></td></tr>').join('')+'</table>';
+  QV=q;
+  if(q.length)api('/api/quarantine/fp').then(fp=>Object.entries(fp).forEach(([id,why])=>{const el=document.getElementById('fp-'+id);if(el)el.innerHTML='<span class="rk medium">likely false positive</span> <span class="muted small">'+esc(why)+'</span>';const fb=document.getElementById('fpb-'+id);if(fb)fb.className='primary sm'}));
   $('#allowList').innerHTML=!al.length?'<div class="empty">No allowed files.</div>':
     '<table><tr><th>Added</th><th>File</th><th>SHA-256</th><th>Note</th><th></th></tr>'+al.map(a=>'<tr><td style="white-space:nowrap">'+when(a.ts)+'</td><td class="mono">'+esc(a.path)+'</td><td class="mono muted">'+esc(a.sha256.slice(0,20))+'…</td><td class="muted small">'+esc(a.note)+'</td><td><button class="link" data-act="unallow" data-sha="'+esc(a.sha256)+'">Remove</button></td></tr>').join('')+'</table>';
 }

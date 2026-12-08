@@ -175,7 +175,7 @@ def path_excluded(path):
 
 
 # YARA "hunting" rules (suspicious traits, hack tools, PUAs) - good leads, not verdicts
-_WEAK_RULE = re.compile(r"(?i)(^|_)(SUSP|HUNT|INFO|HKTL|PUA|ANOMALY)(_|$)")
+_WEAK_RULE = re.compile(r"(?i)(^|_)(SUSP|HUNT|INFO|INDICATOR|HKTL|PUA|ANOMALY)(_|$)")
 
 
 def is_weak(result):

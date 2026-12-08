@@ -188,6 +188,26 @@ def make_handler(agent):
                         store.add_event("restored", "info", "Restored from quarantine (and allowed)",
                                         entry["original_path"] if entry else "", "user")
                     self.js({"ok": ok})
+                elif path == "/api/quarantine/false_positive":
+                    # {id, action: restore|delete, disable_rule}: the file is safe - never flag it again
+                    import fpdb
+                    e = next((x for x in actions.quarantine_list() if x["id"] == b["id"]), None)
+                    if not e:
+                        raise RuntimeError("not in quarantine any more")
+                    if b.get("action") == "delete":
+                        ok = actions.quarantine_delete(e["id"])
+                        if ok:
+                            store.allow_add(e["sha256"], e["original_path"], "false positive (deleted)")
+                    else:
+                        ok, _ = actions.quarantine_restore(e["id"])         # restore also allows the hash
+                    if ok and b.get("disable_rule") and str(e.get("signature_id", "")).startswith(("yara", "heur")):
+                        fpdb.disable_rule(e["malware_name"])
+                    if ok:
+                        agent.reload_engine()
+                        store.add_event("info", "info", "False positive: %s (%s)" % (
+                            e["malware_name"], "restored" if b.get("action") != "delete" else "deleted") +
+                            (", rule turned off" if b.get("disable_rule") else ""), e["original_path"], "user")
+                    self.js({"ok": ok})
                 elif path == "/api/quarantine/delete":
                     ok = actions.quarantine_delete(b["id"])
                     if ok:
