@@ -92,7 +92,7 @@ DEFAULTS = {
     # pop-up alerts per category (everything is also kept in the dashboard's notification list)
     # suspicious_min_score: heuristic score that earns a pop-up (lower = bell list only)
     "notifications": {"popups": True, "suspicious_min_score": 90, "threats": True, "scans": True, "updates": True, "modules": True,
-                      "protection": True, "web": True, "vpn": True, "privacy": True, "ai": True},
+                      "protection": True, "web": True, "vpn": True, "privacy": True, "ai": True, "soc": True},
     "ui": {"splash_on_startup": True},
     # nAV itself: install = download + install new GitHub releases automatically | notify | off
     "app_update": {"mode": "install", "check_every_hours": 6, "repo": "nirli-439/nAV"},
@@ -111,6 +111,9 @@ DEFAULTS = {
                     "allow_programs": []},
         "registry": {"enabled": True, "mode": "protect"},          # protect = revert hijacks | alert
         "ai": {"enabled": True, "scan_every_minutes": 30},
+        # off until the user turns it on: it sends security metadata to Anthropic and uses their Claude plan
+        "soc": {"enabled": False, "model": "sonnet", "triage": True, "brief": True, "hunt_every_hours": 6,
+                "max_runs_per_day": 12},
         "privacy": {"enabled": True, "remote_monitor": True, "remote_alert_off": [], "webcam_monitor": False},
         "vpn": {"enabled": True, "auto_connect": "", "use_web_dns": True},
         "patch": {"enabled": True, "auto_update": "off", "check_every_hours": 24, "notify": True,

@@ -124,10 +124,22 @@ def make_handler(agent):
                 self.js(store.notifications(int(q.get("limit", 50))))
             elif path.startswith("/api/modules/"):
                 self.js(agent.modules.get(path.rsplit("/", 1)[-1]).info())
+            elif path == "/mcp":
+                self.js({"error": "POST only"}, 405)
             else:
                 self.js({"error": "not found"}, 404)
 
         def do_POST(self):
+            if self.path == "/mcp":                # SOC Analyst's tools: one-time token instead of X-Akeso
+                try:
+                    code, out = agent.modules.get("soc").mcp(self.headers.get("Authorization"), self.body())
+                except Exception as e:
+                    code, out = 400, {"error": str(e)}
+                if out is not None:
+                    return self.js(out, code)
+                self.send_response(code)
+                self.send_header("Content-Length", "0")
+                return self.end_headers()
             # custom header => browsers must preflight cross-origin requests, which we never approve
             if self.headers.get("X-Akeso") != "1":
                 return self.js({"error": "forbidden"}, 403)

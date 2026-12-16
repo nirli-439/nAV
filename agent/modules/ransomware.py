@@ -28,7 +28,7 @@ import win32file
 
 import actions
 import config
-from modules import Module, module_dir, ps, ps_json, run
+from modules import Module, module_dir, ps, ps_json, psq, run
 
 log = logging.getLogger("ransomware")
 HOME = config.HOME
@@ -379,8 +379,8 @@ class RansomwareProtection(Module):
         st = self._snap_state()
         made = []
         for vol in self.cfg().get("snapshot_volumes", ["C:\\"]):
-            out = ps("$r = ([wmiclass]'root\\cimv2:Win32_ShadowCopy').Create('%s','ClientAccessible'); "
-                     "\"$($r.ReturnValue)|$($r.ShadowID)\"" % vol.replace("'", "''"), timeout=300)
+            out = ps("$r = ([wmiclass]'root\\cimv2:Win32_ShadowCopy').Create(%s,'ClientAccessible'); "
+                     "\"$($r.ReturnValue)|$($r.ShadowID)\"" % psq(vol), timeout=300)
             rc, _, sid = out.strip().partition("|")
             if rc != "0":
                 raise RuntimeError("shadow copy of %s failed (code %s)" % (vol, rc))

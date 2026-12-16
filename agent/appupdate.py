@@ -137,9 +137,8 @@ class AppUpdater:
         actions.trust_temporarily(os.path.join(tmp, "is-*.tmp", exe.stem + ".tmp"), 900)
 
     def _run(self, exe):
-        from modules import ps
+        from modules import ps, psq as q
         user = "%s\\%s" % (os.environ.get("USERDOMAIN", ""), os.environ.get("USERNAME", ""))
-        q = lambda s: "'" + str(s).replace("'", "''") + "'"
         ps("$a = New-ScheduledTaskAction -Execute %s -Argument %s; "
            "$p = New-ScheduledTaskPrincipal -UserId %s -LogonType Interactive -RunLevel Highest; "
            "Register-ScheduledTask -TaskName %s -Action $a -Principal $p -Force | Out-Null; "

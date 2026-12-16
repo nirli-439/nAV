@@ -21,7 +21,7 @@ import threading
 import time
 import winreg
 
-from modules import Module, module_dir, ps, ps_json, run
+from modules import Module, module_dir, ps, ps_json, psq, run
 
 log = logging.getLogger("firewall")
 RULES_KEY = r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules"
@@ -41,9 +41,7 @@ PORT_OK = re.compile(r"^(Any|\d{1,5}(-\d{1,5})?(,\d{1,5}(-\d{1,5})?)*)$")
 ADDR_OK = re.compile(r"^(Any|LocalSubnet|Internet|Intranet|DNS|DHCP|DefaultGateway|[0-9A-Fa-f:.,/\-]{1,500})$")
 
 
-def q(s):
-    """PowerShell single-quoted literal."""
-    return "'" + str(s).replace("'", "''") + "'"
+q = psq
 
 
 _ind_cache = {}

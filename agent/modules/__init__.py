@@ -7,6 +7,7 @@ source and verifies its Authenticode signer before installing it.
 import json
 import logging
 import os
+import re
 import subprocess
 import threading
 import time
@@ -37,6 +38,15 @@ def run(cmd, timeout=60, check=False):
     if check and r.returncode != 0:
         raise RuntimeError("%s failed (%d): %s" % (cmd[0], r.returncode, (r.stderr or r.stdout).strip()[:300]))
     return r
+
+
+_PS_QUOTES = re.compile("(['" + "".join(map(chr, (0x2018, 0x2019, 0x201A, 0x201B))) + "])")
+
+
+def psq(s):
+    """PowerShell single-quoted literal. PowerShell also ends such a string at typographic quotes, so a file name
+    with one could otherwise run commands as administrator: double all of them."""
+    return "'" + _PS_QUOTES.sub(r"\1\1", str(s)) + "'"
 
 
 def ps(script, timeout=60, check=True):
@@ -77,8 +87,8 @@ def fetch_text(url, timeout=120):
 
 def signer_of(path):
     """(status, signer subject CN) via Get-AuthenticodeSignature."""
-    out = ps("$s = Get-AuthenticodeSignature -LiteralPath '%s'; \"$($s.Status)|$($s.SignerCertificate.Subject)\""
-             % str(path).replace("'", "''"))
+    out = ps("$s = Get-AuthenticodeSignature -LiteralPath %s; \"$($s.Status)|$($s.SignerCertificate.Subject)\""
+             % psq(path))
     status, _, subj = out.strip().partition("|")
     return status, subj
 

@@ -18,6 +18,7 @@
 ## What it does
 
 - 🛡 **Real-time protection** - checks files and programs the moment they appear or start, and stops known malware before it can run.
+- 🕵 **SOC Analyst** - Claude investigates alerts, hunts for what scanners miss, writes a daily brief and prepares fixes you apply with one click. Optional; uses Claude Code and your own Claude login.
 - 🌐 **Web protection** - blocks dangerous, phishing and scam websites in every browser and app.
 - 🔥 **Firewall** - keeps Windows Firewall on, shows which programs are open to the network and fixes risky settings in one click.
 - 🔒 **Ransomware protection** - catches mass file encryption, freezes the program doing it and keeps recovery snapshots.

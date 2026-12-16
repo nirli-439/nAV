@@ -68,8 +68,9 @@ from modules.identity import IdentityProtection  # noqa: E402
 from modules.privacy import PrivacyControls  # noqa: E402
 from modules.regdefender import RegistryDefender  # noqa: E402
 from modules.aidefense import AIDefence  # noqa: E402
+from modules.soc import SocAnalyst  # noqa: E402
 
-MODULES = [RealTimeModule, MalwareModule, WebProtection, Firewall, RansomwareProtection, ExploitProtection,
+MODULES = [SocAnalyst, RealTimeModule, MalwareModule, WebProtection, Firewall, RansomwareProtection, ExploitProtection,
            PatchManagement, RegistryDefender, IdentityProtection, PrivacyControls, AIDefence, SystemTools, VPN]
 
 

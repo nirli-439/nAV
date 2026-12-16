@@ -314,7 +314,8 @@ def alert(since):
 
 
 TOAST_HASH = {"threats": "events", "scans": "scan", "updates": "settings", "modules": "protection",
-              "protection": "protection", "web": "m-web", "vpn": "m-vpn", "privacy": "m-privacy", "ai": "m-ai"}
+              "protection": "protection", "web": "m-web", "vpn": "m-vpn", "privacy": "m-privacy", "ai": "m-ai",
+              "soc": "m-soc"}
 
 
 def toast(since):

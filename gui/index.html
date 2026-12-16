@@ -425,8 +425,8 @@ let S=null, TAB='overview', MODPAGE='', EVK='', selScan=null;
 
 /* ---------- tabs (sidebar) ---------- */
 // modules with a big UI get their own sidebar page; the rest stay on "All protection"
-const OWNPAGE={web:'Web Protection',firewall:'Firewall',vpn:'VPN',ransomware:'Ransomware',exploit:'Exploit Protection',patch:'Software & Updates',registry:'Registry Defender',identity:'Identity Protection',privacy:'Privacy Controls',ai:'AI Defence',tools:'System Tools'};
-const NAVICON={web:'🌐',ransomware:'🔒',exploit:'🧱',patch:'📦',firewall:'🔥',tools:'🧰',identity:'🪪',privacy:'👁',vpn:'🔑',registry:'🗝',ai:'🤖'};
+const OWNPAGE={soc:'SOC Analyst',web:'Web Protection',firewall:'Firewall',vpn:'VPN',ransomware:'Ransomware',exploit:'Exploit Protection',patch:'Software & Updates',registry:'Registry Defender',identity:'Identity Protection',privacy:'Privacy Controls',ai:'AI Defence',tools:'System Tools'};
+const NAVICON={soc:'🕵',web:'🌐',ransomware:'🔒',exploit:'🧱',patch:'📦',firewall:'🔥',tools:'🧰',identity:'🪪',privacy:'👁',vpn:'🔑',registry:'🗝',ai:'🤖'};
 $('#navMods').innerHTML=Object.entries(OWNPAGE).map(([k,n])=>'<button data-tab="protection" data-m="'+k+'"><span class="ni">'+NAVICON[k]+'</span>'+esc(n)+'<span class="nd" id="nd-'+k+'"></span></button>').join('');
 $('#nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;TAB=b.dataset.tab;MODPAGE=b.dataset.m||'';$$('#nav button').forEach(x=>x.classList.toggle('on',x===b));
   $('#pgTitle').textContent=[...b.childNodes].find(n=>n.nodeType===3).textContent;
@@ -487,7 +487,7 @@ function renderOverviewState(){
     ['Scheduled scans & updates', true, 'quick daily · full weekly · updates every few hours'],
     ['Kernel minifilter (pre-execution blocking)', S.driver&&S.driver.connected, S.driver&&S.driver.loaded?(S.driver.connected?'connected · '+fmt(S.driver.requests)+' image loads checked · '+fmt(S.driver.blocked)+' blocked':'loaded, agent not connected'):'not installed (see driver\\README.md)'],
   ];
-  const MN={realtime:'Real-Time Protection',malware:'Malware Protection',web:'Web Protection',ransomware:'Ransomware Protection',exploit:'Exploit Protection',patch:'Software & Updates',firewall:'Firewall',tools:'System Tools',identity:'Identity Protection',privacy:'Privacy Controls',vpn:'VPN',registry:'Registry Defender',ai:'AI Defence'};
+  const MN={soc:'SOC Analyst',realtime:'Real-Time Protection',malware:'Malware Protection',web:'Web Protection',ransomware:'Ransomware Protection',exploit:'Exploit Protection',patch:'Software & Updates',firewall:'Firewall',tools:'System Tools',identity:'Identity Protection',privacy:'Privacy Controls',vpn:'VPN',registry:'Registry Defender',ai:'AI Defence'};
   const LN={off:'No protection',normal:'Normal',hardcore:'Hardcore',pentagon:'Pentagon',custom:'Custom'};comp.unshift(['Protection level', S.level&&S.level!=='off', LN[S.level]||'-']);Object.entries(S.modules||{}).forEach(([k,v])=>{if(k!=='realtime')comp.push([MN[k]+' module',v.running&&!v.error,v.error?('error: '+v.error):v.running?'on':v.enabled?'starting':'off - turn on in Protection tab'])});
   $('#components').innerHTML='<table>'+comp.map(c=>'<tr><td>'+(c[1]?icon('i-ok','s-good',''):icon('i-warn','s-warning',''))+' '+esc(c[0])+'</td><td class="muted small">'+esc(c[2])+'</td></tr>').join('')+'</table>';
 }
@@ -630,7 +630,7 @@ async function loadSettings(){
    '<div>Heuristic alerts</div><div class="row"><span class="muted small">Auto-quarantine when score ≥</span><input type="number" id="s_hq" value="'+a.quarantine_heuristic_min_score+'" style="width:80px"><span class="muted small">(0 = never, just alert)</span></div>'+
    '<div class="h">Notifications</div>'+
    '<div>Pop-up alerts</div><div>'+chk('s_notify',a.notify&&(CFG.notifications||{}).popups!==false,'Show Windows pop-up notifications')+'</div>'+
-   '<div>Alert me about</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">'+Object.entries({threats:'Threats found / blocked',scans:'Scans started &amp; finished',updates:'Signature updates',modules:'Modules turned on/off',protection:'Protection paused / resumed, driver',web:'Blocked websites',vpn:'VPN connected / disconnected',privacy:'Remote access programs, webcam use',ai:'AI skills &amp; permissions'}).map(([k,l])=>chk('n_'+k,(CFG.notifications||{})[k]!==false,l)).join('')+'</div>'+
+   '<div>Alert me about</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">'+Object.entries({threats:'Threats found / blocked',scans:'Scans started &amp; finished',updates:'Signature updates',modules:'Modules turned on/off',protection:'Protection paused / resumed, driver',web:'Blocked websites',vpn:'VPN connected / disconnected',privacy:'Remote access programs, webcam use',ai:'AI skills &amp; permissions',soc:'SOC Analyst findings, daily brief'}).map(([k,l])=>chk('n_'+k,(CFG.notifications||{})[k]!==false,l)).join('')+'</div>'+
    '<div class="h">App</div>'+
    '<div>Startup</div><div>'+chk('s_splash',(CFG.ui||{}).splash_on_startup!==false,'Show the nAV splash screen when Windows starts')+'</div>'+
    '<div class="h">Scanning</div>'+
@@ -654,7 +654,7 @@ $('#btnSave').onclick=async()=>{const lines=id=>$(id).value.split('\n').map(s=>s
     scan:{heuristic_level:+$('#s_hl').value,archives:$('#s_arc').checked,packed:$('#s_pack').checked,max_file_mb:+$('#s_max').value||200},
     schedule:{quick_scan_time:$('#s_qt').value,full_scan_day:$('#s_fd').value,full_scan_time:$('#s_ft').value,update_every_hours:+$('#s_up').value||0},
     signatures:{yara_forge:$('#s_yf').checked,virusshare_lists:+$('#s_vs').value||0,malwarebazaar_auth_key:$('#s_mb').value.trim()},
-    notifications:Object.assign({popups:$('#s_notify').checked},Object.fromEntries(['threats','scans','updates','modules','protection','web','vpn','privacy','ai'].map(k=>[k,$('#n_'+k).checked]))),
+    notifications:Object.assign({popups:$('#s_notify').checked},Object.fromEntries(['threats','scans','updates','modules','protection','web','vpn','privacy','ai','soc'].map(k=>[k,$('#n_'+k).checked]))),
     ui:{splash_on_startup:$('#s_splash').checked}});
   toast(r.error?'⚠ Settings NOT saved: '+r.error:r._ok===false?'⚠ These settings did not save: '+r._unsaved.join(', '):'✓ Settings saved - applying now');
   $('#saveMsg').innerHTML=r.error||r._ok===false?'<span class="s-critical">⚠ Not saved</span>':'<span class="s-good">✓ Saved '+new Date().toLocaleTimeString()+'</span>';loadState()};
@@ -696,7 +696,7 @@ window.addEventListener('resize',()=>{clearTimeout(window._rz);window._rz=setTim
 
 /* ---------- protection modules ---------- */
 let MODS=[], MODOPEN={}, DIRTY={}, SAVEST={};
-const MODICON={realtime:'⚡',malware:'🛡',web:'🌐',ransomware:'🔒',exploit:'🧱',patch:'📦',firewall:'🔥',tools:'🧰',identity:'🪪',privacy:'👁',vpn:'🔑',registry:'🗝',ai:'🤖'};
+const MODICON={soc:'🕵',realtime:'⚡',malware:'🛡',web:'🌐',ransomware:'🔒',exploit:'🧱',patch:'📦',firewall:'🔥',tools:'🧰',identity:'🪪',privacy:'👁',vpn:'🔑',registry:'🗝',ai:'🤖'};
 /* ---------- protection levels ---------- */
 let LVL=null;
 const LVLC={off:'#8a8a8a',normal:'#0ca30c',hardcore:'#f08c00',pentagon:'#dc3c3d'}, LVLI={off:'○',normal:'🛡',hardcore:'🔥',pentagon:'🏛'};
@@ -758,11 +758,43 @@ function modCard(m){
   const r=(MODR[m.id]||(()=>''))(m);
   return h+r+'</div>';
 }
-const AIF={f:'risky',q:''};
+const AIF={f:'risky',q:''};let SOCQ='';
 const kv4=items=>'<div class="kv4">'+items.map(([k,v])=>'<div><div class="k">'+esc(k)+'</div><div class="v">'+v+'</div></div>').join('')+'</div>';
 const sel=(id,opts,cur)=>'<select id="'+id+'">'+opts.map(([v,l])=>'<option value="'+esc(v)+'"'+(v===cur?' selected':'')+'>'+esc(l)+'</option>').join('')+'</select>';
 const chk=(id,label,on)=>'<label class="opt"><input type="checkbox" id="'+id+'"'+(on?' checked':'')+'> '+esc(label)+'</label>';
+const SOCM={triage:'Alert triage',hunt:'Threat hunt',brief:'Security brief',ask:'Your question',fix:'Fix planning'};
+const socTodo=f=>(f.fixes||[]).map((x,i)=>({...x,i})).filter(x=>x.state==='proposed'||x.state==='failed');
+const socFixes=f=>(f.fixes||[]).map((x,i)=>'<div class="row small" style="margin-top:6px;flex-wrap:nowrap;align-items:flex-start"><div style="flex:1;min-width:0"><b>'+esc(x.label)+'</b><div class="muted" style="overflow-wrap:anywhere">'+esc(x.detail)+'</div>'+(x.error?'<div class="s-warning">'+esc(x.error)+'</div>':'')+'</div><div style="white-space:nowrap">'+
+  (x.state==='working'?'<span class="spin"></span> Fixing…':x.state==='done'?'<span class="s-good">✓ Fixed</span>'+(x.can_undo?' <button class="link" data-act="soc-undo" data-id="'+f.id+'" data-n="'+i+'">Undo</button>':''):'<button class="ghost" data-act="soc-fix" data-id="'+f.id+'" data-n="'+i+'">'+(x.state==='failed'?'Try again':x.state==='undone'?'Fix again':'Fix')+'</button>')+'</div></div>').join('');
 const MODR={
+ soc(m){const s=m.status||{},c=m.settings||{},L=s.login||{};
+   if(!m.running)return '<div class="modsec muted small">Turn it on to connect your Claude account. nAV uses Claude Code\'s own sign-in and never sees your password.</div>';
+   const cur=s.current,ready=L.ok,runs=s.runs||[],last=runs.find(r=>r.ok&&r.mode!=='fix'),open=(s.findings||[]).filter(f=>f.status==='open'),fixed=(s.findings||[]).filter(f=>f.status==='fixed');
+   const nfix=open.reduce((n,f)=>n+socTodo(f).length,0),noplan=open.filter(f=>!(f.fixes||[]).length&&!f.planned).length;
+   const PO={good:['s-good','i-ok','Looks good'],attention:['s-warning','i-warn','Needs attention'],critical:['s-critical','i-bad','Act now']};
+   const VR={malicious:'critical',suspicious:'high',weakness:'medium',unknown:'low',benign:'none'};
+   let h='<div class="modsec"><h3>Claude account</h3><div class="row">'+(!L.checked?'<span class="spin"></span> <span class="muted">Checking…</span>':
+     !L.installed?icon('i-warn','s-warning','Claude Code is not installed')+'<span class="muted small">Get it from <span class="mono">claude.com/claude-code</span>, then</span><button class="ghost" data-act="soc-check">Check again</button>':
+     ready?icon('i-ok','s-good','Signed in')+'<span>'+esc(L.email||'')+'</span><span class="muted small">'+esc([L.org,L.plan].filter(Boolean).join(' · '))+'</span>':
+     icon('i-warn','s-warning','Not signed in')+'<button class="primary" data-act="soc-login">Sign in with Claude</button><button class="ghost" data-act="soc-check">Check again</button>')+
+     (L.error?'<span class="s-warning small">'+esc(L.error)+'</span>':'')+'</div></div>';
+   if(ready){
+     h+='<div class="modsec"><div class="row"><input type="text" class="grow" id="socQ" maxlength="4000" placeholder="Ask about this PC, e.g. Is anything running that shouldn\'t be?" value="'+esc(SOCQ)+'"><button class="primary" data-act="soc-ask">Ask</button></div>'+
+       '<div class="row" style="margin-top:10px"><button class="ghost" data-act="soc-run" data-mode="triage">Investigate new alerts</button><button class="ghost" data-act="soc-run" data-mode="hunt">Hunt now</button><button class="ghost" data-act="soc-run" data-mode="brief">Security brief</button>'+((s.queued||[]).length?'<span class="muted small">'+s.queued.length+' waiting</span>':'')+'</div></div>';
+     if(cur)h+='<div class="modsec"><div class="row" style="justify-content:space-between"><h3 style="margin:0"><span class="spin"></span> '+esc(SOCM[cur.mode])+' · '+dur(Date.now()/1000-cur.started)+'</h3><button class="link" data-act="soc-cancel">Stop</button></div><div class="small mono" style="margin-top:8px">'+(cur.steps.length?cur.steps.slice(-6).map(x=>'<div class="ellipsis">'+esc(x.tool.replace(/_/g,' '))+(x.arg?' <span class="muted">'+esc(x.arg)+'</span>':'')+'</div>').join(''):'<span class="muted">Starting Claude…</span>')+'</div></div>';
+   }
+   if(s.retry_at>Date.now()/1000)h+='<div class="banner warn" style="margin-top:14px"><svg class="s-warning"><use href="#i-warn"/></svg><div>The last investigation failed'+(runs[0]&&runs[0].error?': '+esc(runs[0].error):'')+'. Automatic ones resume at '+when(s.retry_at)+'.</div></div>';
+   if(last){const p=PO[last.posture]||PO.attention;h+='<div class="modsec"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Latest report · '+esc(SOCM[last.mode])+' · '+ago(last.finished)+'</h3>'+icon(p[1],p[0],p[2])+'</div>'+(last.question?'<div class="muted small" style="margin-top:8px">'+esc(last.question)+'</div>':'')+'<div style="margin-top:8px;white-space:pre-line;max-width:85ch">'+esc(last.summary)+'</div></div>'}
+   if(last||open.length)h+='<div class="modsec"><div class="row" style="justify-content:space-between;margin-bottom:8px"><h3 style="margin:0">Open findings ('+open.length+')</h3><div class="row">'+(ready&&noplan?'<button class="ghost" data-act="soc-plan">Plan fixes for '+noplan+'</button>':'')+(nfix?'<button class="primary" data-act="soc-fixall">Fix all ('+nfix+')</button>':'')+'</div></div>'+(open.length?'<table>'+open.map(f=>'<tr><td style="width:96px"><span class="rk '+(VR[f.verdict]||'low')+'">'+esc(f.verdict)+'</span><div class="muted small">'+Math.round(100*(f.confidence||0))+'% sure</div></td><td><b>'+esc(f.title)+'</b><div class="small" style="max-width:85ch">'+esc(f.evidence)+'</div>'+(f.next_step?'<div class="small" style="margin-top:4px;max-width:85ch"><b>Next:</b> '+esc(f.next_step)+'</div>':'')+(f.path?'<div class="mono muted" style="font-size:11px">'+esc(f.path)+'</div>':'')+socFixes(f)+'</td><td style="white-space:nowrap;text-align:right">'+
+       (f.action==='quarantine'||f.action==='allow'?'<button class="'+(f.action==='quarantine'?'danger':'ghost')+'" data-act="soc-apply" data-w="'+f.action+'" data-id="'+f.id+'" data-p="'+esc(f.path)+'">'+(f.action==='quarantine'?'Quarantine':'Allow file')+'</button> ':'')+'<button class="link" data-act="soc-dismiss" data-id="'+f.id+'">Dismiss</button></td></tr>').join('')+'</table>':'<div class="empty">✓ Nothing open.</div>')+'</div>';
+   if(fixed.length)h+='<details class="more" data-k="soc-fixed"><summary>Fixed ('+fixed.length+')</summary><table>'+fixed.map(f=>'<tr><td><b>'+esc(f.title)+'</b>'+socFixes(f)+'</td></tr>').join('')+'</table></details>';
+   if(runs.length)h+='<details class="more" data-k="soc-runs"><summary>Past investigations</summary><table>'+runs.map(r=>'<tr><td class="small" style="white-space:nowrap">'+when(r.started)+'</td><td class="small" style="white-space:nowrap">'+esc(SOCM[r.mode])+'<div class="muted">'+dur(r.finished-r.started)+' · '+r.steps.length+' checks</div></td><td class="small">'+(r.question?'<div class="muted">'+esc(r.question)+'</div>':'')+(r.ok?esc(r.summary):'<span class="s-warning">'+esc(r.error)+'</span>')+'</td></tr>').join('')+'</table></details>';
+   h+='<details class="more" data-k="soc-set"><summary>Settings</summary><div class="setgrid" style="margin-top:10px">'+
+     '<div>Claude model</div><div><select data-soc="model">'+[['haiku','Haiku - fastest, uses least of your plan'],['sonnet','Sonnet - recommended'],['opus','Opus - most thorough']].map(([v,l])=>'<option value="'+v+'"'+(c.model===v?' selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
+     '<div>Works by itself on</div><div style="display:grid;gap:6px"><label class="opt"><input type="checkbox" data-soc="triage"'+(c.triage!==false?' checked':'')+'> New alerts, as they come in</label><label class="opt"><input type="checkbox" data-soc="brief"'+(c.brief!==false?' checked':'')+'> A daily security brief (after 9:00)</label></div>'+
+     '<div>Threat hunt</div><div><select data-soc="hunt_every_hours">'+[[0,'Only when I ask'],[3,'Every 3 hours'],[6,'Every 6 hours'],[12,'Every 12 hours'],[24,'Once a day']].map(([v,l])=>'<option value="'+v+'"'+(+c.hunt_every_hours===v?' selected':'')+'>'+l+'</option>').join('')+'</select></div>'+
+     '<div>Automatic runs per day</div><div class="row"><input type="number" min="0" max="100" data-soc="max_runs_per_day" value="'+(c.max_runs_per_day==null?12:c.max_runs_per_day)+'" style="width:80px"><span class="muted small">at most · '+fmt(s.auto_today)+' so far today · they count toward your Claude plan limits</span></div></div></details>';
+   return h},
  realtime(m){const s=m.status||{};if(!m.running)return '';
    return '<div class="modsec">'+kv4([['Folders watched',fmt((s.watching||[]).length)],['Files scanned',fmt(s.scanned)],['Threats stopped',fmt(s.threats)],['Programs checked',fmt(s.processes_seen)]])+
    '<div class="row" style="margin-top:10px"><button class="ghost" data-act="rt-pause">Pause 15 min</button>'+(s.paused_until>Date.now()/1000?'<span class="s-warning small">Paused until '+when(s.paused_until)+'</span>':'')+'</div></div>'},
@@ -1003,6 +1035,19 @@ async function extAct(a,b){
   else if(a==='rg-allow'){if(!confirm('Allow this change? It is applied again and trusted from now on.'))return;done(await modAct('registry','allow',{id:b.dataset.id}),'Change allowed')}
   else if(a==='rg-revert'){done(await modAct('registry','revert',{id:b.dataset.id}),'Undone')}
   else if(a==='rg-rm'){if(!confirm('Remove '+b.dataset.n+' from Windows startup? (The program itself stays installed.)'))return;done(await modAct('registry','remove_startup',{loc:b.dataset.loc}),b.dataset.n+' removed from startup')}
+  else if(a==='soc-run'){const r=await modAct('soc','run',{mode:b.dataset.mode});if(!r.error)toast(r.nothing?'No new alerts to investigate':'✓ Investigation queued');setTimeout(()=>loadModules(true),900)}
+  else if(a==='soc-ask'){const q=SOCQ.trim();if(!q)return toast('Type a question first');const r=await modAct('soc','run',{mode:'ask',text:q});if(!r.error){SOCQ='';$('#socQ').value='';toast('✓ Investigation queued')}setTimeout(()=>loadModules(true),900)}
+  else if(a==='soc-cancel'){done(await modAct('soc','cancel'),'Stopping…')}
+  else if(a==='soc-login'){const r=await modAct('soc','sign_in');if(!r.error)toast('Finish signing in to Claude in your browser')}
+  else if(a==='soc-check'){const r=await modAct('soc','check_login');if(!r.error)toast(r.ok?'✓ Signed in as '+r.email:'Not signed in yet');loadModules(true)}
+  else if(a==='soc-apply'){if(!confirm((b.dataset.w==='quarantine'?'Stop this program and move it to quarantine?':'Trust this file? nAV will not flag it again.')+'\n\n'+b.dataset.p))return;done(await modAct('soc','apply',{id:b.dataset.id}),b.dataset.w==='quarantine'?'Quarantined':'Allowed')}
+  else if(a==='soc-fix'||a==='soc-fixall'){const all=(MODS.find(m=>m.id==='soc').status.findings||[]).filter(f=>f.status==='open'&&(a==='soc-fixall'||f.id===b.dataset.id));
+    const todo=a==='soc-fixall'?all.map(f=>[f,socTodo(f)]).filter(x=>x[1].length):all.map(f=>[f,[{...f.fixes[+b.dataset.n],i:+b.dataset.n}]]);const ls=todo.flatMap(x=>x[1]);if(!ls.length)return;
+    if(!confirm((ls.length===1?'Make this change?':'Make these '+ls.length+' changes?')+'\n\n'+ls.map(x=>'• '+x.label+(ls.length<6?'\n   '+x.detail.slice(0,160):'')).join('\n')))return;
+    for(const [f,xs] of todo){const r=await modAct('soc','fix',a==='soc-fixall'?{id:f.id}:{id:f.id,n:xs[0].i});if(r.error)break}toast('Fixing… nAV checks every change');[600,4000].forEach(t=>setTimeout(()=>loadModules(true),t))}
+  else if(a==='soc-undo'){done(await modAct('soc','undo',{id:b.dataset.id,n:+b.dataset.n}),'Undoing…')}
+  else if(a==='soc-plan'){const r=await modAct('soc','run',{mode:'fix'});if(!r.error)toast(r.nothing?'Nothing left to plan':'✓ The analyst is working out fixes');setTimeout(()=>loadModules(true),900)}
+  else if(a==='soc-dismiss'){done(await modAct('soc','dismiss',{id:b.dataset.id}),'Dismissed')}
   else if(a==='ai-scan'){await modAct('ai','scan');toast('Checking AI tools and skills…');[1500,5000,10000].forEach(t=>setTimeout(()=>loadModules(true),t))}
   else if(a==='ai-chops'){await modAct('ai','open_chops')}
   else if(a==='ai-trust'||a==='ai-untrust'){done(await modAct('ai',a.slice(3),{id:b.dataset.id}),a==='ai-trust'?'Trusted - you are alerted again if it changes':'No longer trusted')}
@@ -1041,6 +1086,7 @@ $('#modGrid').addEventListener('change',async e=>{
   if(t.id==='pfF'){PF.f=t.value;const el=$('#patchTbl');if(el)el.innerHTML=renderPatch();return}
   if(t.dataset.tw){t.disabled=true;const r=await modAct('tools','tweak',{id:t.dataset.tw,on:t.checked});t.disabled=false;if(!r.error)toast('✓ Saved'+(r.note?' - '+r.note:''));else t.checked=!t.checked;return}
   if(t.dataset.pv2||t.dataset.rma||t.dataset.cam||t.dataset.camapp){t.disabled=true;const r=t.dataset.pv2?await modAct('privacy','privacy',{id:t.dataset.pv2,on:t.checked}):t.dataset.rma?await modAct('privacy','remote_alert',{id:t.dataset.rma,on:t.checked}):t.dataset.cam?await modAct('privacy','cam_global',{scope:t.dataset.cam,allow:t.checked}):await modAct('privacy','cam_app',{key:t.dataset.camapp,allow:t.checked});t.disabled=false;if(r.error)t.checked=!t.checked;else{toast('✓ Saved');loadModules(true)}return}
+  if(t.dataset.soc){const k=t.dataset.soc;await modSave('soc',{[k]:t.type==='checkbox'?t.checked:k==='model'?t.value:+t.value});return}
   if(t.dataset.rgmode){await modSave('registry',{mode:t.value});return}
   if(t.id==='aiF'){AIF.f=t.value;loadModules(true);return}
   if(t.dataset.pvset){await modSave('privacy',{[t.dataset.pvset]:t.checked});return}
@@ -1060,6 +1106,8 @@ $('#modGrid').addEventListener('change',async e=>{
 $('#modGrid').addEventListener('input',e=>{const t=e.target;
   if(t.id==='dlQ'){DNSL.q=t.value;clearTimeout(DNSL.h);DNSL.h=setTimeout(()=>{DNSL.t=0;refreshDnsLog(true)},300);return}
   if(t.id==='pfQ'){PF.q=t.value;const el=$('#patchTbl');if(el)el.innerHTML=renderPatch();return}
+  if(t.id==='socQ'){SOCQ=t.value;return}
+  if(t.dataset.soc)return;
   if(t.id==='aiQ'){AIF.q=t.value;clearTimeout(AIF.h);AIF.h=setTimeout(()=>{loadModules(true);setTimeout(()=>{const q=$('#aiQ');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}},50)},300);return}
   if(t.id==='fwRq'){FWF.q=t.value;const el=$('#fwRules');if(el)el.innerHTML=renderFwRules();return}
   if(t.id==='fwLq'){FWL.q=t.value;clearTimeout(FWL.h);FWL.h=setTimeout(refreshFwLog,350);return}
@@ -1068,7 +1116,7 @@ $('#modGrid').addEventListener('input',e=>{const t=e.target;
 $('#modGrid').addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b||b.tagName==='INPUT')return;const a=b.dataset.act;
   if(a==='go'||a==='goc'){if(e.target.closest('.switch'))return;if(a==='go')return goMod(b.dataset.id);const c=$('#mod-'+b.dataset.id);if(c){c.scrollIntoView({behavior:'smooth',block:'start'});c.classList.add('flash');setTimeout(()=>c.classList.remove('flash'),1200)}return}
-  if(/^(fw|tl|id|pv|rg|ai)-/.test(a)){if(b.tagName==='BUTTON')b.disabled=true;try{await extAct(a,b)}finally{b.disabled=false}return}
+  if(/^(fw|tl|id|pv|rg|ai|soc)-/.test(a)){if(b.tagName==='BUTTON')b.disabled=true;try{await extAct(a,b)}finally{b.disabled=false}return}
   if(a==='rt-pause'){await api('/api/realtime',{pause:15});toast('Real-time protection paused for 15 minutes')}
   else if(a==='mw-quick'){await api('/api/scan',{kind:'quick'});toast('Quick scan started - see the Scan tab')}
   else if(a==='mw-update'){await api('/api/update',{});toast('Signature update started')}
@@ -1114,8 +1162,8 @@ $('#modGrid').addEventListener('click',async e=>{
 
 
 /* ---------- notifications (bell) ---------- */
-const NCAT={threats:'Threats',scans:'Scans',updates:'Updates',modules:'Modules',protection:'Protection',web:'Web',vpn:'VPN',privacy:'Privacy',ai:'AI Defence'};
-const NHASH={threats:'events',scans:'scan',updates:'settings',modules:'protection',protection:'protection',web:'m-web',vpn:'m-vpn',privacy:'m-privacy',ai:'m-ai'};
+const NCAT={threats:'Threats',scans:'Scans',updates:'Updates',modules:'Modules',protection:'Protection',web:'Web',vpn:'VPN',privacy:'Privacy',ai:'AI Defence',soc:'SOC Analyst'};
+const NHASH={threats:'events',scans:'scan',updates:'settings',modules:'protection',protection:'protection',web:'m-web',vpn:'m-vpn',privacy:'m-privacy',ai:'m-ai',soc:'m-soc'};
 async function loadNotifs(){
   const n=await api('/api/notifications?limit=60');
   $('#npanel').innerHTML='<div class="nh"><b>Notifications</b><span><button class="link" id="nRead">Mark all read</button><button class="link" id="nClear">Clear</button></span></div>'+
