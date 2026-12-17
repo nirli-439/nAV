@@ -89,7 +89,7 @@ for c in ["'"] + [chr(x) for x in (0x2018, 0x2019, 0x201A, 0x201B)]:
 
 # fixes: only real targets, never Windows' or nAV's own, described by nAV and not by the model
 for typ, target in (("disable_task", r"\Microsoft\Windows\Defrag\ScheduledDefrag"), ("disable_task", "nAV Agent"), ("disable_task", "*"),
-                    ("disable_task", "no such task"), ("disable_service", "EventLog"), ("disable_service", "no such"),
+                    ("disable_task", "no such task"), ("disable_service", "EventLog"), ("disable_service", "no such"), ("disable_service", "disk"), ("disable_service", "nAVFlt"),
                     ("enable_module", "nope"), ("format_disk", "C:"), ("disable_service", None)):
     assert socfix.prepare(agent, typ, target) is None, (typ, target)
 TASK = "SocFixSelfTest"

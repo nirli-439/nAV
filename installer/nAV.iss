@@ -1,6 +1,6 @@
 ; nAV installer - built by scripts\build_release.ps1 (Inno Setup 6)
 #ifndef AppVersion
-  #define AppVersion "0.7.0"
+  #define AppVersion "0.8.0"
 #endif
 #ifndef Stage
   #define Stage "..\dist\stage"

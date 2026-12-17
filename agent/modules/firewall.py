@@ -82,6 +82,7 @@ def parse_rule(rid, val, store="local"):
             "lport": ",".join(f.get("LPort", []) + special) or "Any",
             "restricted": any(k.startswith("TTK") for k in f), "rport": ",".join(f.get("RPort", [])) or "Any",
             "remote": ",".join(f.get("RA4", []) + f.get("RA6", [])) or "Any",
+            "local": ",".join(f.get("LA4", []) + f.get("LA6", [])) or "Any",
             "profiles": "Any" if prof == ["Any"] or len(prof) >= 3 else ",".join(prof),
             "app": app, "svc": g("Svc"), "pkg": bool(g("PFN") or g("LUAuth")), "store": store,
             "own": rid.startswith(OWN)}
@@ -460,6 +461,7 @@ class Firewall(Module):
         while not self.stop_ev.is_set():
             try:
                 self._guard_once()
+                self.error = ""
             except Exception as e:
                 log.exception("firewall guard")
                 self.error = str(e)

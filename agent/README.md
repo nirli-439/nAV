@@ -16,6 +16,8 @@ the scheduled task **nAV Agent** (highest privileges, restarts on failure).
 | updater.py / sigbuild.py | Download YARA Forge, VirusShare and MalwareBazaar, validate the rules, build a versioned .akavdb |
 | web.py | Dashboard and API on http://127.0.0.1:8765 (POST requests need the header `X-Akeso: 1`) |
 | modules/soc.py, soctools.py | SOC Analyst: runs `claude -p` with the user's Claude login for triage, hunts and briefs. Claude gets only nAV's read-only tools (`POST /mcp`, one-time token) and proposes; quarantine and allow need a click |
+| modules/changes.py | Change Tracker: snapshots of tasks, services, drivers, startup folders, WMI subscriptions, administrators and inbound firewall rules, compared every minute and across restarts; rates what is new |
+| reputation.py | VirusTotal lookups by SHA-256 (never uploads), cached, within the free plan's limits; key in Settings or `reputation.virustotal_key` |
 | modules/socfix.py | The fixes the SOC Analyst may propose: typed actions, checked and described by nAV from the live system, carried out only after a click, undoable where possible |
 | deelevate.py | Starts a program without the agent's administrator rights (used for Claude Code, which lives in the user's profile) |
 | store.py | SQLite: events, scans, allowlist, counters |

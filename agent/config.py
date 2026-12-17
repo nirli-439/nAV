@@ -2,6 +2,7 @@
 import json
 import os
 import threading
+import time
 from pathlib import Path
 
 AGENT_DIR = Path(__file__).resolve().parent
@@ -92,7 +93,8 @@ DEFAULTS = {
     # pop-up alerts per category (everything is also kept in the dashboard's notification list)
     # suspicious_min_score: heuristic score that earns a pop-up (lower = bell list only)
     "notifications": {"popups": True, "suspicious_min_score": 90, "threats": True, "scans": True, "updates": True, "modules": True,
-                      "protection": True, "web": True, "vpn": True, "privacy": True, "ai": True, "soc": True},
+                      "protection": True, "web": True, "vpn": True, "privacy": True, "ai": True, "soc": True, "changes": True},
+    "reputation": {"virustotal_key": ""},      # free key from virustotal.com: file hashes are looked up, files never sent
     "ui": {"splash_on_startup": True},
     # nAV itself: install = download + install new GitHub releases automatically | notify | off
     "app_update": {"mode": "install", "check_every_hours": 6, "repo": "nirli-439/nAV"},
@@ -109,6 +111,7 @@ DEFAULTS = {
                        "trusted_programs": []},
         "exploit": {"enabled": False, "rules": {}, "harden_apps": True, "driver_blocklist": True,
                     "allow_programs": []},
+        "changes": {"enabled": True, "check_seconds": 60},
         "registry": {"enabled": True, "mode": "protect"},          # protect = revert hijacks | alert
         "ai": {"enabled": True, "scan_every_minutes": 30},
         # off until the user turns it on: it sends security metadata to Anthropic and uses their Claude plan
@@ -147,7 +150,14 @@ def save(cfg):
     with _lock:
         tmp = CONFIG_PATH.with_suffix(".tmp")
         tmp.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
-        tmp.replace(CONFIG_PATH)
+        for i in range(20):                  # fails while another thread or program has the file open
+            try:
+                tmp.replace(CONFIG_PATH)
+                break
+            except PermissionError:
+                if i == 19:
+                    raise
+                time.sleep(0.05)
 
 
 def current_db():

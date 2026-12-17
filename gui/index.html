@@ -425,8 +425,8 @@ let S=null, TAB='overview', MODPAGE='', EVK='', selScan=null;
 
 /* ---------- tabs (sidebar) ---------- */
 // modules with a big UI get their own sidebar page; the rest stay on "All protection"
-const OWNPAGE={soc:'SOC Analyst',web:'Web Protection',firewall:'Firewall',vpn:'VPN',ransomware:'Ransomware',exploit:'Exploit Protection',patch:'Software & Updates',registry:'Registry Defender',identity:'Identity Protection',privacy:'Privacy Controls',ai:'AI Defence',tools:'System Tools'};
-const NAVICON={soc:'🕵',web:'🌐',ransomware:'🔒',exploit:'🧱',patch:'📦',firewall:'🔥',tools:'🧰',identity:'🪪',privacy:'👁',vpn:'🔑',registry:'🗝',ai:'🤖'};
+const OWNPAGE={soc:'SOC Analyst',web:'Web Protection',firewall:'Firewall',vpn:'VPN',ransomware:'Ransomware',exploit:'Exploit Protection',patch:'Software & Updates',registry:'Registry Defender',changes:'Change Tracker',identity:'Identity Protection',privacy:'Privacy Controls',ai:'AI Defence',tools:'System Tools'};
+const NAVICON={soc:'🕵',web:'🌐',ransomware:'🔒',exploit:'🧱',patch:'📦',firewall:'🔥',tools:'🧰',identity:'🪪',privacy:'👁',vpn:'🔑',registry:'🗝',changes:'🧾',ai:'🤖'};
 $('#navMods').innerHTML=Object.entries(OWNPAGE).map(([k,n])=>'<button data-tab="protection" data-m="'+k+'"><span class="ni">'+NAVICON[k]+'</span>'+esc(n)+'<span class="nd" id="nd-'+k+'"></span></button>').join('');
 $('#nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;TAB=b.dataset.tab;MODPAGE=b.dataset.m||'';$$('#nav button').forEach(x=>x.classList.toggle('on',x===b));
   $('#pgTitle').textContent=[...b.childNodes].find(n=>n.nodeType===3).textContent;
@@ -487,7 +487,7 @@ function renderOverviewState(){
     ['Scheduled scans & updates', true, 'quick daily · full weekly · updates every few hours'],
     ['Kernel minifilter (pre-execution blocking)', S.driver&&S.driver.connected, S.driver&&S.driver.loaded?(S.driver.connected?'connected · '+fmt(S.driver.requests)+' image loads checked · '+fmt(S.driver.blocked)+' blocked':'loaded, agent not connected'):'not installed (see driver\\README.md)'],
   ];
-  const MN={soc:'SOC Analyst',realtime:'Real-Time Protection',malware:'Malware Protection',web:'Web Protection',ransomware:'Ransomware Protection',exploit:'Exploit Protection',patch:'Software & Updates',firewall:'Firewall',tools:'System Tools',identity:'Identity Protection',privacy:'Privacy Controls',vpn:'VPN',registry:'Registry Defender',ai:'AI Defence'};
+  const MN={soc:'SOC Analyst',realtime:'Real-Time Protection',malware:'Malware Protection',web:'Web Protection',ransomware:'Ransomware Protection',exploit:'Exploit Protection',patch:'Software & Updates',firewall:'Firewall',tools:'System Tools',identity:'Identity Protection',privacy:'Privacy Controls',vpn:'VPN',registry:'Registry Defender',changes:'Change Tracker',ai:'AI Defence'};
   const LN={off:'No protection',normal:'Normal',hardcore:'Hardcore',pentagon:'Pentagon',custom:'Custom'};comp.unshift(['Protection level', S.level&&S.level!=='off', LN[S.level]||'-']);Object.entries(S.modules||{}).forEach(([k,v])=>{if(k!=='realtime')comp.push([MN[k]+' module',v.running&&!v.error,v.error?('error: '+v.error):v.running?'on':v.enabled?'starting':'off - turn on in Protection tab'])});
   $('#components').innerHTML='<table>'+comp.map(c=>'<tr><td>'+(c[1]?icon('i-ok','s-good',''):icon('i-warn','s-warning',''))+' '+esc(c[0])+'</td><td class="muted small">'+esc(c[2])+'</td></tr>').join('')+'</table>';
 }
@@ -548,8 +548,8 @@ async function showScan(id){
   const t=Object.entries(D.by_type||{}).sort((a,b)=>b[1]-a[1]);const top=t.slice(0,7),rest=t.slice(7).reduce((a,x)=>a+x[1],0);if(rest)top.push(['Other',rest]);
   hbar('#cTypes',top.map(([k,v])=>({label:k==='UNKNOWN'?'Unknown':k==='OTHER'?'Not identified':k,value:v})));
 }
-const findingActions=f=>f.action==='alert'?'<button class="link" data-act="quarantine" data-path="'+esc(f.path)+'" data-name="'+esc(f.name)+'">Quarantine</button><button class="link" data-act="allow" data-path="'+esc(f.path)+'">Allow</button><button class="link" data-act="reveal" data-path="'+esc(f.path)+'">Show</button>':'';
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;let r;
+const findingActions=f=>f.action==='alert'?'<button class="link" data-act="quarantine" data-path="'+esc(f.path)+'" data-name="'+esc(f.name)+'">Quarantine</button><button class="link" data-act="allow" data-path="'+esc(f.path)+'">Allow</button><button class="link" data-act="vt-check" data-path="'+esc(f.path)+'">Reputation</button><button class="link" data-act="reveal" data-path="'+esc(f.path)+'">Show</button>':'';
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;let r;if(/^vt-/.test(a)){b.disabled=true;try{await extAct(a,b)}finally{b.disabled=false}return}if(!/^(reveal|allow|quarantine|qfp|restore|qdelete|unallow)$/.test(a))return;
   if(a==='reveal') r=await api('/api/reveal',{path:b.dataset.path});
   if(a==='allow'){if(!confirm('Allow this file? nAV will never flag this exact file (SHA-256) again.'))return;r=await api('/api/allow',{path:b.dataset.path});}
   if(a==='quarantine') r=await api('/api/quarantine/file',{path:b.dataset.path,name:b.dataset.name});
@@ -579,7 +579,7 @@ function fpDialog(id){const x=QV.find(q=>q.id===id);if(!x)return;const soft=/^(y
 async function loadQuarantine(){
   const [q,al]=await Promise.all([api('/api/quarantine'),api('/api/allowlist')]);
   $('#qList').innerHTML=!q.length?'<div class="empty">'+icon('i-ok','s-good','Quarantine is empty')+'</div>':
-    '<table><tr><th>When</th><th>Detection</th><th>Original location</th><th class="num">Size</th><th></th></tr>'+q.sort((a,b)=>b.timestamp-a.timestamp).map(x=>'<tr><td style="white-space:nowrap">'+when(x.timestamp)+'</td><td>'+icon('i-bad','s-critical',x.malware_name)+'</td><td class="mono">'+esc(x.original_path)+'<div class="muted">sha256 '+esc(x.sha256.slice(0,16))+'…</div><div id="fp-'+esc(x.id)+'" style="font-family:var(--font);margin-top:4px"></div></td><td class="num">'+bytes(x.file_size)+'</td><td style="white-space:nowrap"><button class="ghost sm" id="fpb-'+esc(x.id)+'" data-act="qfp" data-id="'+esc(x.id)+'">False positive…</button> <button class="link" data-act="restore" data-id="'+esc(x.id)+'">Restore</button><button class="link" style="color:var(--crit-text)" data-act="qdelete" data-id="'+esc(x.id)+'">Delete</button></td></tr>').join('')+'</table>';
+    '<table><tr><th>When</th><th>Detection</th><th>Original location</th><th class="num">Size</th><th></th></tr>'+q.sort((a,b)=>b.timestamp-a.timestamp).map(x=>'<tr><td style="white-space:nowrap">'+when(x.timestamp)+'</td><td>'+icon('i-bad','s-critical',x.malware_name)+'</td><td class="mono">'+esc(x.original_path)+'<div class="muted">sha256 '+esc(x.sha256.slice(0,16))+'…</div><div id="fp-'+esc(x.id)+'" style="font-family:var(--font);margin-top:4px"></div></td><td class="num">'+bytes(x.file_size)+'</td><td style="white-space:nowrap"><button class="ghost sm" id="fpb-'+esc(x.id)+'" data-act="qfp" data-id="'+esc(x.id)+'">False positive…</button> <button class="link" data-act="vt-check" data-sha="'+esc(x.sha256)+'">Reputation</button><button class="link" data-act="restore" data-id="'+esc(x.id)+'">Restore</button><button class="link" style="color:var(--crit-text)" data-act="qdelete" data-id="'+esc(x.id)+'">Delete</button></td></tr>').join('')+'</table>';
   QV=q;
   if(q.length)api('/api/quarantine/fp').then(fp=>Object.entries(fp).forEach(([id,why])=>{const el=document.getElementById('fp-'+id);if(el)el.innerHTML='<span class="rk medium">likely false positive</span> <span class="muted small">'+esc(why)+'</span>';const fb=document.getElementById('fpb-'+id);if(fb)fb.className='primary sm'}));
   $('#allowList').innerHTML=!al.length?'<div class="empty">No allowed files.</div>':
@@ -630,7 +630,7 @@ async function loadSettings(){
    '<div>Heuristic alerts</div><div class="row"><span class="muted small">Auto-quarantine when score ≥</span><input type="number" id="s_hq" value="'+a.quarantine_heuristic_min_score+'" style="width:80px"><span class="muted small">(0 = never, just alert)</span></div>'+
    '<div class="h">Notifications</div>'+
    '<div>Pop-up alerts</div><div>'+chk('s_notify',a.notify&&(CFG.notifications||{}).popups!==false,'Show Windows pop-up notifications')+'</div>'+
-   '<div>Alert me about</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">'+Object.entries({threats:'Threats found / blocked',scans:'Scans started &amp; finished',updates:'Signature updates',modules:'Modules turned on/off',protection:'Protection paused / resumed, driver',web:'Blocked websites',vpn:'VPN connected / disconnected',privacy:'Remote access programs, webcam use',ai:'AI skills &amp; permissions',soc:'SOC Analyst findings, daily brief'}).map(([k,l])=>chk('n_'+k,(CFG.notifications||{})[k]!==false,l)).join('')+'</div>'+
+   '<div>Alert me about</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">'+Object.entries({threats:'Threats found / blocked',scans:'Scans started &amp; finished',updates:'Signature updates',modules:'Modules turned on/off',protection:'Protection paused / resumed, driver',web:'Blocked websites',vpn:'VPN connected / disconnected',privacy:'Remote access programs, webcam use',ai:'AI skills &amp; permissions',soc:'SOC Analyst findings, daily brief',changes:'New tasks, services &amp; startup items'}).map(([k,l])=>chk('n_'+k,(CFG.notifications||{})[k]!==false,l)).join('')+'</div>'+
    '<div class="h">App</div>'+
    '<div>Startup</div><div>'+chk('s_splash',(CFG.ui||{}).splash_on_startup!==false,'Show the nAV splash screen when Windows starts')+'</div>'+
    '<div class="h">Scanning</div>'+
@@ -646,7 +646,10 @@ async function loadSettings(){
    '<div>VirusShare lists</div><div class="row"><input type="number" id="s_vs" value="'+sg.virusshare_lists+'" style="width:80px"><span class="muted small">newest lists (~65k hashes each)</span></div>'+
    '<div>MalwareBazaar Auth-Key<div class="muted small">extended malware feeds</div></div><div><div class="row"><input type="text" id="s_mb" value="'+esc(sg.malwarebazaar_auth_key)+'" placeholder="paste your free abuse.ch Auth-Key" style="flex:1;min-width:260px">'+
    '<a class="btnlink" href="https://auth.abuse.ch/" target="_blank" rel="noopener">Register / get free key ↗</a><button class="primary" id="btnMbKey" type="button">Verify, save &amp; update now</button></div>'+
-   '<div class="muted small" style="margin-top:6px">'+(sg.malwarebazaar_auth_key?'<span class="s-good">✓ Key set</span> - MalwareBazaar hashes are in your signatures and URLhaus + ThreatFox can be used by Web Protection. ':'1) Click <b>Register</b> and sign in to abuse.ch (GitHub, Google, X or LinkedIn - free). 2) Copy your <b>Auth-Key</b> from the account page. 3) Paste it here and click <b>Verify, save &amp; update now</b>. ')+'It adds the newest malware hashes from MalwareBazaar and enables the URLhaus + ThreatFox web block lists.</div><div id="mbOut" class="small" style="margin-top:4px"></div></div>';
+   '<div class="muted small" style="margin-top:6px">'+(sg.malwarebazaar_auth_key?'<span class="s-good">✓ Key set</span> - MalwareBazaar hashes are in your signatures and URLhaus + ThreatFox can be used by Web Protection. ':'1) Click <b>Register</b> and sign in to abuse.ch (GitHub, Google, X or LinkedIn - free). 2) Copy your <b>Auth-Key</b> from the account page. 3) Paste it here and click <b>Verify, save &amp; update now</b>. ')+'It adds the newest malware hashes from MalwareBazaar and enables the URLhaus + ThreatFox web block lists.</div><div id="mbOut" class="small" style="margin-top:4px"></div></div>'+
+   '<div>VirusTotal API key<div class="muted small">file reputation</div></div><div><div class="row"><input type="text" id="s_vt" value="'+esc((CFG.reputation||{}).virustotal_key||'')+'" placeholder="paste your free VirusTotal API key" autocomplete="off" style="flex:1;min-width:260px">'+
+   '<a class="btnlink" href="https://www.virustotal.com/gui/my-apikey" target="_blank" rel="noopener">Get free key ↗</a><button class="primary" data-act="vt-key" type="button">Verify &amp; save</button></div>'+
+   '<div class="muted small" style="margin-top:6px">'+((CFG.reputation||{}).virustotal_key?'<span class="s-good">✓ Key set</span> - ':'')+'Asks 70+ antivirus engines about unknown files. Only the file\'s fingerprint (SHA-256) is sent, never the file. Free keys allow 500 lookups a day and are for personal, non-commercial use. Clear the field and save to turn it off.</div><div id="vtOut" class="small" style="margin-top:4px"></div></div>';
 }
 $('#btnSave').onclick=async()=>{const lines=id=>$(id).value.split('\n').map(s=>s.trim()).filter(Boolean);
   const r=await api('/api/config',{realtime:{enabled:$('#s_rt').checked,process_monitor:$('#s_pm').checked,watch_removable:$('#s_usb').checked,watch_paths:lines('#s_watch'),exclude_paths:lines('#s_excl')},
@@ -654,7 +657,7 @@ $('#btnSave').onclick=async()=>{const lines=id=>$(id).value.split('\n').map(s=>s
     scan:{heuristic_level:+$('#s_hl').value,archives:$('#s_arc').checked,packed:$('#s_pack').checked,max_file_mb:+$('#s_max').value||200},
     schedule:{quick_scan_time:$('#s_qt').value,full_scan_day:$('#s_fd').value,full_scan_time:$('#s_ft').value,update_every_hours:+$('#s_up').value||0},
     signatures:{yara_forge:$('#s_yf').checked,virusshare_lists:+$('#s_vs').value||0,malwarebazaar_auth_key:$('#s_mb').value.trim()},
-    notifications:Object.assign({popups:$('#s_notify').checked},Object.fromEntries(['threats','scans','updates','modules','protection','web','vpn','privacy','ai','soc'].map(k=>[k,$('#n_'+k).checked]))),
+    notifications:Object.assign({popups:$('#s_notify').checked},Object.fromEntries(['threats','scans','updates','modules','protection','web','vpn','privacy','ai','soc','changes'].map(k=>[k,$('#n_'+k).checked]))),
     ui:{splash_on_startup:$('#s_splash').checked}});
   toast(r.error?'⚠ Settings NOT saved: '+r.error:r._ok===false?'⚠ These settings did not save: '+r._unsaved.join(', '):'✓ Settings saved - applying now');
   $('#saveMsg').innerHTML=r.error||r._ok===false?'<span class="s-critical">⚠ Not saved</span>':'<span class="s-good">✓ Saved '+new Date().toLocaleTimeString()+'</span>';loadState()};
@@ -696,7 +699,7 @@ window.addEventListener('resize',()=>{clearTimeout(window._rz);window._rz=setTim
 
 /* ---------- protection modules ---------- */
 let MODS=[], MODOPEN={}, DIRTY={}, SAVEST={};
-const MODICON={soc:'🕵',realtime:'⚡',malware:'🛡',web:'🌐',ransomware:'🔒',exploit:'🧱',patch:'📦',firewall:'🔥',tools:'🧰',identity:'🪪',privacy:'👁',vpn:'🔑',registry:'🗝',ai:'🤖'};
+const MODICON={soc:'🕵',realtime:'⚡',malware:'🛡',web:'🌐',ransomware:'🔒',exploit:'🧱',patch:'📦',firewall:'🔥',tools:'🧰',identity:'🪪',privacy:'👁',vpn:'🔑',registry:'🗝',changes:'🧾',ai:'🤖'};
 /* ---------- protection levels ---------- */
 let LVL=null;
 const LVLC={off:'#8a8a8a',normal:'#0ca30c',hardcore:'#f08c00',pentagon:'#dc3c3d'}, LVLI={off:'○',normal:'🛡',hardcore:'🔥',pentagon:'🏛'};
@@ -928,6 +931,18 @@ const MODR={
        (['reverted','blocked'].includes(c.action)?'<button class="link" data-act="rg-allow" data-id="'+c.id+'">Allow</button>':['new','changed','removed-by-you'].includes(c.action)?'<button class="link" data-act="rg-revert" data-id="'+c.id+'">'+(c.action==='new'?'Remove':'Undo')+'</button>':'')+'</td></tr>'}).join('')+'</table></div>':'<div class="empty">✓ No changes since Registry Defender started watching.</div>')+'</div>';
    h+='<div class="modsec"><h3>Programs that start with Windows</h3>'+((s.startup||[]).length?'<table><tr><th>Name</th><th>Command</th><th>Registry</th><th></th></tr>'+s.startup.map(x=>'<tr><td><b>'+esc(x.name)+'</b></td><td class="mono small" style="overflow-wrap:anywhere">'+esc(x.command).slice(0,160)+'</td><td class="small muted">'+esc(x.where)+'</td><td><button class="link" style="color:var(--crit-text)" data-act="rg-rm" data-loc="'+esc(x.loc)+'" data-n="'+esc(x.name)+'">Remove</button></td></tr>').join('')+'</table>':'<div class="empty">No startup programs in the registry.</div>')+'</div>';
    return h},
+ changes(m){const s=m.status||{};if(!m.running)return '';const K=s.kinds||{},C=s.counts||{},cap=x=>x?x[0].toUpperCase()+x.slice(1):'';
+   if(!s.checked)return '<div class="modsec"><div class="empty"><span class="spin"></span> Taking the first look…</div></div>';
+   const LV={high:'critical',medium:'medium',low:'low'},LN={high:'Look at this',medium:'Unusual',low:'Normal'};
+   const what=(v,c)=>v?'<div class="mono small" style="overflow-wrap:anywhere">'+esc(String(v.run||v.ports&&('Port '+v.ports+' from '+v.from)||'').slice(0,260))+'</div>'+(v.as||v.level?'<div class="muted small">Runs as '+esc(v.as||'?')+(v.level==='highest'?', with administrator rights':'')+'</div>':''):'';
+   const off=c=>(s.fixable||[]).includes(c.kind)?'<button class="ghost sm" style="white-space:nowrap" data-act="ch-off" data-k="'+esc(c.kind)+'" data-key="'+esc(c.key)+'" data-n="'+esc(cap(K[c.kind])+': '+c.name)+'">Turn off</button>':'';
+   const why=c=>(c.why||[]).length?'<div class="small">'+esc(cap(c.why.join('; ')))+'.</div>':'';
+   let h='<div class="modsec">'+kv4([['Scheduled tasks',fmt(C.task)],['Services &amp; drivers'.replace('&amp;','&'),fmt((C.service||0)+(C.driver||0))],['Administrators',fmt(C.admin)],['Open firewall rules',fmt(C.firewall)]])+'<div class="muted small" style="margin-top:8px">Checked '+ago(s.checked)+' · registry startup entries are watched by Registry Defender</div></div>';
+   if((s.attention||[]).length)h+='<div class="modsec"><h3>Already here, worth a look ('+s.attention.length+')</h3><table>'+s.attention.map(c=>'<tr><td style="white-space:nowrap">'+esc(cap(K[c.kind]))+'</td><td><b style="overflow-wrap:anywhere">'+esc(c.name)+'</b>'+why(c)+what(c.value)+'</td><td style="text-align:right">'+off(c)+'</td></tr>').join('')+'</table></div>';
+   const rows=(s.log||[]).filter(c=>CHALL||c.level!=='low'),low=(s.log||[]).filter(c=>c.level==='low').length;
+   h+='<div class="modsec"><div class="row" style="justify-content:space-between"><h3>Changes</h3>'+(low?'<button class="link" data-act="ch-all">'+(CHALL?'Hide normal changes':'Show '+low+' normal changes')+'</button>':'')+'</div>'+(rows.length?'<div class="scroll"><table><tr><th>When</th><th>What</th><th>Details</th><th>Rating</th><th></th></tr>'+rows.map(c=>'<tr><td class="small" style="white-space:nowrap">'+ago(c.t)+(c.while_off?'<div class="muted">while nAV was off</div>':'')+'</td><td class="small">'+esc(cap(c.what)+' '+K[c.kind])+'</td><td><b style="overflow-wrap:anywhere">'+esc(c.name)+'</b>'+why(c)+what(c.new||c.old)+(c.reputation?'<div class="small">'+vtText(c.reputation)+'</div>':'')+'</td><td><span class="rk '+LV[c.level]+'">'+LN[c.level]+'</span></td><td style="text-align:right">'+(c.active&&c.level!=='low'?off(c):'')+'</td></tr>').join('')+'</table></div>':'<div class="empty">✓ Nothing unusual since Change Tracker started watching.</div>')+'</div>';
+   if((s.disabled||[]).length)h+='<div class="modsec"><h3>Turned off by you</h3><table>'+s.disabled.map(d=>'<tr><td><b>'+esc(d.label)+'</b><div class="muted small" style="overflow-wrap:anywhere">'+esc(d.detail)+'</div></td><td style="text-align:right"><button class="link" style="white-space:nowrap" data-act="ch-on" data-id="'+esc(d.id)+'">Turn back on</button></td></tr>').join('')+'</table></div>';
+   return h},
  ai(m){const s=m.status||{};if(!m.running)return '';const N=s.names||{};
    const items=(s.items||[]).filter(i=>(AIF.f==='all'||(AIF.f==='risky'?(i.risk==='medium'||i.risk==='high')&&!i.trusted:AIF.f==='trusted'?i.trusted:i.kind===AIF.f))&&(!AIF.q||(i.name+' '+i.description+' '+i.path).toLowerCase().includes(AIF.q.toLowerCase())));
    const RK={high:'critical',medium:'medium',low:'low',none:'none'};
@@ -1008,6 +1023,8 @@ function renderFwLog(){if(!FWG.t)return '<div class="muted small">Loading…</di
   if(!FWG.rows.length)return '<div class="empty">'+esc(FWG.error||'No entries yet.')+'</div>';
   const top=(t,arr)=>arr&&arr.length?'<div class="small"><b>'+t+'</b> '+arr.map(([k,n])=>esc(k)+' <span class="muted">×'+n+'</span>').join(' · ')+'</div>':'';
   return top('Top blocked sources:',FWG.top_src)+top('Top blocked ports:',FWG.top_port)+'<div class="muted small">'+fmt(FWG.total)+' entries · '+esc(FWG.file)+'</div><div class="scroll"><table><tr><th>Time</th><th>Action</th><th>Dir</th><th>From</th><th>To</th><th>Program</th></tr>'+FWG.rows.map(r=>'<tr><td class="small mono">'+esc(r.t)+'</td><td><span class="rk '+(r.action==='DROP'?'blocked':'allowed')+'">'+(r.action==='DROP'?'blocked':'allowed')+'</span></td><td>'+esc(r.dir)+'</td><td class="mono small">'+esc(r.src)+':'+esc(r.sport)+'</td><td class="mono small">'+esc(r.dst)+':'+esc(r.dport)+' <span class="muted">'+esc(r.proto)+'</span></td><td class="small">'+esc(r.proc||(r.pid&&r.pid!=='-'?'pid '+r.pid:''))+'</td></tr>').join('')+'</table></div>'}
+let CHALL=false;
+const vtText=r=>r.status==='known'?'<span class="'+(r.malicious>=5?'s-critical':r.malicious+r.suspicious?'s-warning':'s-good')+'">'+(r.malicious+r.suspicious)+' of '+r.engines+' antivirus engines flag it</span>'+(r.label?' · '+esc(r.label):'')+(r.first_seen?' <span class="muted">· first seen '+esc(r.first_seen)+'</span>':''):r.status==='unknown'?'<span class="muted">VirusTotal has never seen this file</span>':'<span class="muted">Not checked: '+esc(r.reason||'')+(/key/.test(r.reason||'')?' - add it in Settings':'')+'</span>';
 async function extAct(a,b){
   const fw=(n,args)=>modAct('firewall',n,args),done=(r,msg)=>{if(!r.error)toast('✓ '+msg);setTimeout(()=>loadModules(true),700)};
   if(a==='fw-refresh'){toast('Checking…');await fw('state');FWX.t=0;refreshFw();loadModules(true)}
@@ -1035,6 +1052,11 @@ async function extAct(a,b){
   else if(a==='rg-allow'){if(!confirm('Allow this change? It is applied again and trusted from now on.'))return;done(await modAct('registry','allow',{id:b.dataset.id}),'Change allowed')}
   else if(a==='rg-revert'){done(await modAct('registry','revert',{id:b.dataset.id}),'Undone')}
   else if(a==='rg-rm'){if(!confirm('Remove '+b.dataset.n+' from Windows startup? (The program itself stays installed.)'))return;done(await modAct('registry','remove_startup',{loc:b.dataset.loc}),b.dataset.n+' removed from startup')}
+  else if(a==='ch-off'){if(!confirm('Turn this off?\n\n'+b.dataset.n+'\n\nNothing is deleted; you can turn it back on from this page.'))return;done(await modAct('changes','disable',{kind:b.dataset.k,key:b.dataset.key}),'Turned off')}
+  else if(a==='ch-on'){done(await modAct('changes','enable',{id:b.dataset.id}),'Turned back on')}
+  else if(a==='ch-all'){CHALL=!CHALL;loadModules(true)}
+  else if(a==='vt-key'){const o=$('#vtOut'),key=$('#s_vt').value.trim();o.textContent=key?'Checking the key with VirusTotal…':'Saving…';const r=await api('/api/vtkey',{key});o.innerHTML=r.ok?'<span class="s-good">✓ '+(key?'Key valid and saved':'Reputation lookups are off')+'</span>':'<span class="s-critical">⚠ '+esc(r.error)+'</span>';if(r.ok){CFG.reputation={virustotal_key:key}}}
+  else if(a==='vt-check'){toast('Asking VirusTotal…');const r=await api('/api/reputation',b.dataset.sha?{sha256:b.dataset.sha}:{path:b.dataset.path});const s=document.createElement('div');s.className='small';s.innerHTML=r.error?'<span class="s-critical">'+esc(r.error)+'</span>':vtText(r)+(r.status==='known'?' <a href="https://www.virustotal.com/gui/file/'+esc(r.sha256)+'" target="_blank" rel="noopener">Details ↗</a>':'');b.parentNode.querySelectorAll('.vtres').forEach(x=>x.remove());s.classList.add('vtres');b.parentNode.appendChild(s)}
   else if(a==='soc-run'){const r=await modAct('soc','run',{mode:b.dataset.mode});if(!r.error)toast(r.nothing?'No new alerts to investigate':'✓ Investigation queued');setTimeout(()=>loadModules(true),900)}
   else if(a==='soc-ask'){const q=SOCQ.trim();if(!q)return toast('Type a question first');const r=await modAct('soc','run',{mode:'ask',text:q});if(!r.error){SOCQ='';$('#socQ').value='';toast('✓ Investigation queued')}setTimeout(()=>loadModules(true),900)}
   else if(a==='soc-cancel'){done(await modAct('soc','cancel'),'Stopping…')}
@@ -1116,7 +1138,7 @@ $('#modGrid').addEventListener('input',e=>{const t=e.target;
 $('#modGrid').addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b||b.tagName==='INPUT')return;const a=b.dataset.act;
   if(a==='go'||a==='goc'){if(e.target.closest('.switch'))return;if(a==='go')return goMod(b.dataset.id);const c=$('#mod-'+b.dataset.id);if(c){c.scrollIntoView({behavior:'smooth',block:'start'});c.classList.add('flash');setTimeout(()=>c.classList.remove('flash'),1200)}return}
-  if(/^(fw|tl|id|pv|rg|ai|soc)-/.test(a)){if(b.tagName==='BUTTON')b.disabled=true;try{await extAct(a,b)}finally{b.disabled=false}return}
+  if(/^(fw|tl|id|pv|rg|ai|soc|ch)-/.test(a)){if(b.tagName==='BUTTON')b.disabled=true;try{await extAct(a,b)}finally{b.disabled=false}return}
   if(a==='rt-pause'){await api('/api/realtime',{pause:15});toast('Real-time protection paused for 15 minutes')}
   else if(a==='mw-quick'){await api('/api/scan',{kind:'quick'});toast('Quick scan started - see the Scan tab')}
   else if(a==='mw-update'){await api('/api/update',{});toast('Signature update started')}
@@ -1162,8 +1184,8 @@ $('#modGrid').addEventListener('click',async e=>{
 
 
 /* ---------- notifications (bell) ---------- */
-const NCAT={threats:'Threats',scans:'Scans',updates:'Updates',modules:'Modules',protection:'Protection',web:'Web',vpn:'VPN',privacy:'Privacy',ai:'AI Defence',soc:'SOC Analyst'};
-const NHASH={threats:'events',scans:'scan',updates:'settings',modules:'protection',protection:'protection',web:'m-web',vpn:'m-vpn',privacy:'m-privacy',ai:'m-ai',soc:'m-soc'};
+const NCAT={threats:'Threats',scans:'Scans',updates:'Updates',modules:'Modules',protection:'Protection',web:'Web',vpn:'VPN',privacy:'Privacy',ai:'AI Defence',soc:'SOC Analyst',changes:'Change Tracker'};
+const NHASH={threats:'events',scans:'scan',updates:'settings',modules:'protection',protection:'protection',web:'m-web',vpn:'m-vpn',privacy:'m-privacy',ai:'m-ai',soc:'m-soc',changes:'m-changes'};
 async function loadNotifs(){
   const n=await api('/api/notifications?limit=60');
   $('#npanel').innerHTML='<div class="nh"><b>Notifications</b><span><button class="link" id="nRead">Mark all read</button><button class="link" id="nClear">Clear</button></span></div>'+

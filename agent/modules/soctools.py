@@ -15,6 +15,7 @@ import psutil
 import actions
 import config
 import fpdb
+import reputation
 import store
 from . import ps_json, signer_of
 
@@ -126,6 +127,11 @@ def file_info(agent, a):
         out["signature_status"], out["signer"] = signer_of(p)
     except Exception as e:
         out["signature_status"] = "check failed: %s" % e
+    if "sha256" in out:
+        # the user's own signed programs and NSRL files don't need a lookup: less sent out, and the free plan is small
+        fine = out["known_legitimate_nsrl"] or out.get("signature_status") == "Valid"
+        out["virustotal"] = reputation.cached(out["sha256"]) or {"status": "not checked", "reason": "signed or known legitimate"} \
+            if fine else reputation.lookup(out["sha256"], wait=25)
     out["version_info_unverified"] = _version_info(p)        # anyone can write these, unlike the signature
     try:
         with open(p + ":Zone.Identifier", encoding="utf-8", errors="replace") as f:
@@ -262,6 +268,22 @@ def network_exposure(agent, a):
             "firewall": fw.status() if fw and fw.running else "firewall module off", "inbound_allow_rules": rules[:80]}
 
 
+def recent_changes(agent, a):
+    m = agent.modules.mods.get("changes")
+    if not (m and m.running):
+        return "Change Tracker is off"
+    since = time.time() - num(a.get("hours"), 168, 1, 2160) * 3600
+    s = m.status()
+
+    def row(c, v):
+        return {"kind": c["kind"], "name": c["name"], "target": c["key"], "risk": c.get("level", "high"), "why": c["why"],
+                "run": redact(str((v or {}).get("run", "")))[:300], "as": (v or {}).get("as", ""), "program": c["program"]}
+    log_ = sorted((c for c in s["log"] if c["t"] >= since), key=lambda c: ("high", "medium", "low").index(c["level"]))
+    return {"changes": [dict(row(c, c["new"] or c["old"]), time=t(c["t"]), what=c["what"], while_nav_was_off=c["while_off"],
+                             virustotal=c.get("reputation")) for c in log_[:60]],
+            "already_here_and_risky": [row(c, c["value"]) for c in s["attention"][:30]]}
+
+
 def vulnerable_software(agent, a):
     m = agent.modules.mods.get("patch")
     if not (m and m.running):
@@ -293,13 +315,15 @@ _S, _N = {"type": "string"}, {"type": "number"}
 TOOLS = {
     "protection_status": (protection_status, "nAV's own health: modules, driver, signatures, recent scans, quarantine.", {}),
     "events": (events, "nAV security events, newest first.", {"hours": _N, "contains": _S, "limit": _N}),
-    "file_info": (file_info, "Everything nAV knows about one file: hash, verified signer, origin, NSRL reputation, history.",
+    "file_info": (file_info, "Everything nAV knows about one file: hash, verified signer, origin, NSRL and VirusTotal reputation, history.",
                   {"path": _S}),
     "scan_file": (scan_file, "Scan one file with nAV's engine (signatures, YARA, heuristics).", {"path": _S}),
     "processes": (processes, "Running programs grouped by executable. 'contains' filters and shows more command lines.",
                   {"contains": _S}),
     "connections": (connections, "Programs with open connections to the internet.", {}),
     "persistence": (persistence, "What starts by itself: registry, startup folders, services, non-Microsoft tasks.", {}),
+    "recent_changes": (recent_changes, "Tasks, services, drivers, startup items, administrators, firewall rules and WMI "
+                       "subscriptions that were added or changed, and older ones that look risky.", {"hours": _N}),
     "recent_programs": (recent_programs, "Executables and scripts that recently appeared in user folders.", {"hours": _N}),
     "network_exposure": (network_exposure, "Ports reachable from the network and the firewall state.", {}),
     "vulnerable_software": (vulnerable_software, "Installed software with known CVEs or pending updates.", {}),

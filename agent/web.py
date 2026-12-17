@@ -260,6 +260,14 @@ def make_handler(agent):
                     self.js(dict(saved, _ok=not bad, _unsaved=bad))
                 elif path == "/api/mbkey":
                     self.js(check_mb_key(agent, (b.get("key") or "").strip()))
+                elif path == "/api/vtkey":
+                    import reputation
+                    reputation.set_key(b.get("key"))
+                    self.js({"ok": True})
+                elif path == "/api/reputation":               # the user asks about one file: {path} or {sha256}
+                    import reputation
+                    sha = b.get("sha256") or actions.sha256_file(b.get("path", ""))
+                    self.js(dict(reputation.lookup(sha, wait=10), sha256=sha))
                 elif path == "/api/level":
                     import levels
                     self.js(levels.apply(agent, b.get("level", "")))

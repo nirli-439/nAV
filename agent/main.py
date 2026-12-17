@@ -69,9 +69,10 @@ from modules.privacy import PrivacyControls  # noqa: E402
 from modules.regdefender import RegistryDefender  # noqa: E402
 from modules.aidefense import AIDefence  # noqa: E402
 from modules.soc import SocAnalyst  # noqa: E402
+from modules.changes import ChangeTracker  # noqa: E402
 
 MODULES = [SocAnalyst, RealTimeModule, MalwareModule, WebProtection, Firewall, RansomwareProtection, ExploitProtection,
-           PatchManagement, RegistryDefender, IdentityProtection, PrivacyControls, AIDefence, SystemTools, VPN]
+           PatchManagement, RegistryDefender, ChangeTracker, IdentityProtection, PrivacyControls, AIDefence, SystemTools, VPN]
 
 
 def is_admin():

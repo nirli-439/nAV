@@ -19,6 +19,8 @@
 
 - 🛡 **Real-time protection** - checks files and programs the moment they appear or start, and stops known malware before it can run.
 - 🕵 **SOC Analyst** - Claude investigates alerts, hunts for what scanners miss, writes a daily brief and prepares fixes you apply with one click. Optional; uses Claude Code and your own Claude login.
+- 🧾 **Change Tracker** - tells you when a new task, service, driver, startup item, administrator or open firewall rule appears, even if it happened while nAV was off.
+- 🔎 **File reputation** - asks 70+ antivirus engines (VirusTotal) about unknown files. Optional, with your own free key; only the file's fingerprint is sent.
 - 🌐 **Web protection** - blocks dangerous, phishing and scam websites in every browser and app.
 - 🔥 **Firewall** - keeps Windows Firewall on, shows which programs are open to the network and fixes risky settings in one click.
 - 🔒 **Ransomware protection** - catches mass file encryption, freezes the program doing it and keeps recovery snapshots.

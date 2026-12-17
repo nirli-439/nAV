@@ -17,7 +17,7 @@ import psutil
 from . import ps, ps_json, psq, run
 
 WIN = os.path.normcase(os.environ.get("SystemRoot", r"C:\Windows")) + os.sep
-OWN = re.compile(r"(?i)^(nav|akeso|wireguard)")
+OWN = re.compile(r"(?i)^(nav agent|nav update|nav|navflt|akesoav( agent)?|wireguard(manager|tunnel\$.*)?)$")   # exact: malware picks its names
 REMOTE = {"sshd", "remoteregistry"}              # Windows services that are safe to turn off
 
 
@@ -33,7 +33,7 @@ def _task(target):
     target = "\\" + str(target).strip().lstrip("\\")
     path, _, name = target.rpartition("\\")
     path += "\\"
-    if path.lower().startswith("\\microsoft\\") or OWN.match(name) or set(target) & set("*?[]"):
+    if path.lower().startswith("\\microsoft\\") or (path == "\\" and OWN.match(name)) or set(target) & set("*?[]"):
         raise ValueError("this task can't be changed from here")
     rows = ps_json("Get-ScheduledTask -TaskPath %s -TaskName %s -ErrorAction SilentlyContinue | ForEach-Object { "
                    "[pscustomobject]@{ state=[string]$_.State; "
@@ -66,9 +66,12 @@ def _service(target):
     except psutil.Error:
         raise ValueError("no such service")
     b = os.path.normcase(os.path.expandvars((s["binpath"] or "").strip().lstrip('"')))
+    b = b[4:] if b.startswith("\\??\\") else b
     if s["name"].lower() not in REMOTE and (not b or OWN.match(s["name"]) or
-                                            b.startswith((WIN, "\\systemroot", "\\??\\", "system32"))):
+                                            b.startswith((WIN, "\\systemroot", "system32"))):
         raise ValueError("Windows and nAV services can't be changed from here")
+    if b.rstrip('"').endswith(".sys") and (s["status"] != "stopped" or s["start_type"] == "unknown"):
+        raise ValueError("a driver that is running or needed at startup can't be turned off from here")
     return s
 
 
@@ -195,7 +198,7 @@ FIXES = {                                        # type: (check, do, undo or Non
     "disable_ai_item": (ai_check, ai_do, lambda a, t, k: _mod(a, "ai").action("restore", {"key": k})),
 }
 GUIDE = """Fixes nAV can carry out after the owner clicks (fixes[].type and the exact target):
-- disable_task: full task name as listed by persistence, e.g. \\Folder\\Name. disable_service: service name.
+- disable_task: full task name as listed by persistence, e.g. \\Folder\\Name. disable_service: name of a service or a driver that isn't running.
 - remove_startup: the registry entry's "where" value. enable_module: module id from protection_status.
 - firewall_fix: the "fix" value of a firewall safety check. disable_firewall_rule: id of an inbound allow rule.
 - update_app: exact program name from vulnerable_software. disable_ai_item: item id from ai_tools."""
@@ -223,5 +226,8 @@ def apply(agent, f):
 def undo(agent, f):
     if f["state"] != "done" or not f["can_undo"]:
         raise RuntimeError("this can't be undone from here")
+    tracker = agent.modules.mods.get("changes")
+    if tracker:
+        tracker.mine(f["type"], f["target"])
     FIXES[f["type"]][2](agent, f["target"], f.get("token"))
     f.update(state="undone", t=time.time())
