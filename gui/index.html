@@ -90,7 +90,7 @@ tr.clickable{cursor:pointer} tr.clickable:hover td{background:var(--surface-2)} 
 .hidden{display:none!important}
 .toast{position:fixed;bottom:20px;right:20px;background:var(--surface-2);border:1px solid var(--border);padding:10px 14px;border-radius:8px;display:none;z-index:20;max-width:420px}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
-@media(max-width:1000px){.tiles{grid-template-columns:1fr 1fr}.grid2,.grid3{grid-template-columns:1fr}.kv{grid-template-columns:1fr 1fr}}
+@media(max-width:1000px){.grid2,.grid3{grid-template-columns:1fr}.kv{grid-template-columns:1fr 1fr}}
 
 .switch{position:relative;display:inline-block;width:46px;height:26px;flex:none}
 .switch input{opacity:0;width:0;height:0}
@@ -190,7 +190,7 @@ nav button{transition:background .15s,color .15s,box-shadow .2s}
 tr.clickable td,td{transition:background .15s}
 
 /* ---------- responsive: icon rail + compact layout on narrow windows ---------- */
-@media(max-width:1180px){
+@media(max-width:900px){
   body{grid-template-columns:64px minmax(0,1fr)}
   aside{padding:14px 8px}
   .brand{font-size:0;justify-content:center;padding:4px 0 14px}
@@ -227,6 +227,52 @@ button.working:after{content:"";display:inline-block;width:11px;height:11px;marg
 button.sm{padding:4px 10px;font-size:12.5px}
 .pvrow{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:10px 0;border-bottom:1px solid var(--grid)}
 .pvh{font-size:12px;font-weight:600;color:var(--text-secondary);margin-top:16px}
+/* ---------- app shell: only the content column scrolls, slim dark scrollbars ---------- */
+:root{scrollbar-color:#3b3b3b transparent}
+*{scrollbar-width:thin}
+html,body{height:100%}
+body{height:100vh;overflow:hidden;grid-template-columns:212px minmax(0,1fr)}
+#appcol{min-width:0;height:100vh;overflow-y:auto;overflow-x:hidden}
+aside{height:100vh;padding:12px 8px;scrollbar-color:transparent transparent}
+aside:hover{scrollbar-color:#3b3b3b transparent}
+.brand{padding:2px 10px 10px}
+nav{gap:1px}
+@media(min-width:901px){nav button{padding:7px 12px}nav .navh{padding:10px 12px 4px}}
+main{max-width:1640px}
+.card{padding:16px 18px}
+.tiles{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px}
+.tile .value{font-size:24px;margin:4px 0 2px}
+.tile.go{cursor:pointer}.tile.go:hover{border-color:rgba(255,255,255,.2)}
+@media(min-width:901px) and (max-height:820px){nav button{padding:5px 12px}nav .navh{padding:8px 12px 3px}.brand{padding-bottom:6px}}
+@media(min-width:901px) and (max-height:700px){nav button{padding:3px 12px;font-size:13px}nav .navh{padding:6px 12px 2px}}
+@media(max-width:900px){body{grid-template-columns:64px minmax(0,1fr)}}
+@media(max-width:900px) and (max-height:820px){nav button{padding:6px 0}nav .navh{padding:3px 0;margin-top:3px}}
+/* ---------- overview ---------- */
+.ovrow{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(280px,1fr);gap:16px}
+.ovrow3{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:16px;align-items:start}
+.fcol{display:flex;flex-direction:column;min-height:0}
+.fcol .fill{flex:1 1 0;min-height:200px;overflow-y:auto;margin-right:-8px;padding-right:8px}
+.card h2 .hl{float:right;font-weight:400;font-size:12.5px}
+.feed .item{padding:7px 0}
+.feed .x{display:inline-block;font-size:11px;font-weight:700;color:var(--text-secondary);background:var(--surface-2);border-radius:9px;padding:0 6px;margin-left:6px;vertical-align:1px}
+.hero{padding:14px 18px}.hero svg.big{width:54px;height:54px}.hero h2{font-size:20px}
+.omods{display:grid;grid-template-columns:repeat(auto-fill,minmax(138px,1fr));gap:4px 8px;margin-top:10px}
+.omod{display:flex;align-items:center;gap:8px;background:none;border:0;border-radius:7px;color:var(--text-primary);font:inherit;font-size:13px;padding:5px 6px;cursor:pointer;text-align:left;min-width:0}
+.omod:hover{background:var(--surface-2)}
+.omod .e{width:18px;text-align:center;flex:none}.omod .n{flex:1;min-width:0;line-height:1.25}
+.omod i{width:7px;height:7px;border-radius:50%;background:var(--axis);flex:none}
+.omod.on i{background:var(--good)}.omod.err i{background:var(--critical)}.omod.busy i{background:var(--warning)}.omod.off .n{color:var(--text-secondary)}
+.eng{display:grid;grid-template-columns:18px 1fr;gap:1px 8px;padding:5px 0;border-bottom:1px solid var(--grid);font-size:13px}
+.eng:last-child{border-bottom:0}.eng svg{width:15px;height:15px;margin-top:2px}.eng .d{grid-column:2;color:var(--text-secondary);font-size:12px;overflow-wrap:anywhere}
+.lscan{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}
+.lscan>div{background:var(--surface-2);border-radius:8px;padding:7px 9px}.lscan .k{color:var(--text-secondary);font-size:11px}.lscan .v{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+@media(max-width:1000px){.ovrow{grid-template-columns:1fr}.fcol .fill{flex:none;max-height:360px}}
+#banners:empty{display:none}
+#banners{display:grid;gap:10px}
+.hero .row{flex-wrap:nowrap}.hero .row button{white-space:nowrap}
+@media(max-width:1000px){.hero{flex-wrap:wrap}.hero .row{width:100%}}
+.tiles{grid-template-columns:repeat(auto-fit,minmax(148px,1fr))}
+@media(min-width:901px){nav button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 </style>
 </head>
 <body>
@@ -252,7 +298,7 @@ button.sm{padding:4px 10px;font-size:12.5px}
     <button data-tab="settings" class="bottom"><span class="ni">⚙</span>Settings<span class="badge hidden" id="updBadge" style="background:var(--series-1)">update</span></button>
   </nav>
 </aside>
-<div style="min-width:0">
+<div id="appcol">
 <header>
   <div><h1 id="pgTitle">Overview</h1><div class="sub" id="hdrSub">connecting…</div></div>
   <div class="spacer"></div>
@@ -265,28 +311,31 @@ button.sm{padding:4px 10px;font-size:12.5px}
 <div id="banners"></div>
 
 <!-- ============ OVERVIEW ============ -->
-<section data-page="overview" class="grid" style="display:grid;gap:18px">
+<section data-page="overview" class="grid" style="display:grid;gap:16px">
   <div class="card hero" id="hero"></div>
   <div class="tiles">
     <div class="card tile"><div class="label">Real-time protection</div><div class="value" id="tRt">—</div><div class="foot" id="tRtFoot"></div></div>
-    <div class="card tile"><div class="label">Signatures</div><div class="value" id="tSig">—</div><div class="foot" id="tSigFoot"></div></div>
-    <div class="card tile"><div class="label">Threats blocked today</div><div class="value" id="tThr">—</div><div class="foot" id="tThrFoot"></div></div>
-    <div class="card tile"><div class="label">Files checked today</div><div class="value" id="tFiles">—</div><div class="foot" id="tFilesFoot"></div></div>
+    <div class="card tile go" data-go="settings"><div class="label">Signatures</div><div class="value" id="tSig">—</div><div class="foot" id="tSigFoot"></div></div>
+    <div class="card tile go" data-go="events"><div class="label">Threats blocked today</div><div class="value" id="tThr">—</div><div class="foot" id="tThrFoot"></div></div>
+    <div class="card tile go" data-go="protection"><div class="label">Modules active</div><div class="value" id="tMods">—</div><div class="foot" id="tModsFoot"></div></div>
   </div>
-  <div class="grid3">
+  <div class="ovrow">
     <div class="card">
       <h2>Threats &amp; alerts per day <span class="muted" style="font-weight:400">· last 14 days</span></h2>
       <div class="legend"><span><i style="background:var(--critical)"></i>Threats (signature / YARA)</span><span><i style="background:var(--serious)"></i>Heuristic alerts</span></div>
       <div class="chart" id="cDaily"></div>
+      <h2 style="margin-top:14px">Files checked in real time <span class="muted" style="font-weight:400">· <span id="tFiles">—</span> today · <span id="tFilesFoot"></span></span></h2>
+      <div class="chart" id="cRt"></div>
     </div>
-    <div class="card">
-      <h2>Recent activity</h2>
-      <div class="feed" id="feed"></div>
+    <div class="card fcol">
+      <h2>Recent activity <button class="link hl" data-go="events">All events →</button></h2>
+      <div class="feed fill" id="feed"></div>
     </div>
   </div>
-  <div class="grid2">
-    <div class="card"><h2>Files checked in real time per day <span class="muted" style="font-weight:400">· last 14 days</span></h2><div class="chart" id="cRt"></div></div>
-    <div class="card"><h2>Protection components</h2><div id="components"></div></div>
+  <div class="ovrow3">
+    <div class="card"><h2>Protection modules <button class="link hl" data-go="protection">Manage →</button></h2><div class="mthead" style="gap:10px"><div class="small" id="ovModTxt"></div><div class="mtbar"><div id="ovModBar" style="width:0"></div></div></div><div class="omods" id="ovMods"></div></div>
+    <div class="card"><h2>Engine</h2><div id="components"></div></div>
+    <div class="card"><h2>Last scan <button class="link hl" data-go="scan">Scan history →</button></h2><div id="ovScan"><div class="muted small">Loading…</div></div></div>
   </div>
 </section>
 
@@ -425,10 +474,10 @@ let S=null, TAB='overview', MODPAGE='', EVK='', selScan=null;
 
 /* ---------- tabs (sidebar) ---------- */
 // modules with a big UI get their own sidebar page; the rest stay on "All protection"
-const OWNPAGE={soc:'SOC Analyst',web:'Web Protection',firewall:'Firewall',vpn:'VPN',ransomware:'Ransomware',exploit:'Exploit Protection',patch:'Software & Updates',registry:'Registry Defender',changes:'Change Tracker',identity:'Identity Protection',privacy:'Privacy Controls',ai:'AI Defence',tools:'System Tools'};
-const NAVICON={soc:'🕵',web:'🌐',ransomware:'🔒',exploit:'🧱',patch:'📦',firewall:'🔥',tools:'🧰',identity:'🪪',privacy:'👁',vpn:'🔑',registry:'🗝',changes:'🧾',ai:'🤖'};
+const OWNPAGE={soc:'SOC Analyst',winsec:'Windows Security',web:'Web Protection',firewall:'Firewall',vpn:'VPN',ransomware:'Ransomware',exploit:'Exploit Protection',patch:'Software & Updates',registry:'Registry Defender',changes:'Change Tracker',identity:'Identity Protection',privacy:'Privacy Controls',ai:'AI Defence',tools:'System Tools'};
+const NAVICON={soc:'🕵',winsec:'🪟',web:'🌐',ransomware:'🔒',exploit:'🧱',patch:'📦',firewall:'🔥',tools:'🧰',identity:'🪪',privacy:'👁',vpn:'🔑',registry:'🗝',changes:'🧾',ai:'🤖'};
 $('#navMods').innerHTML=Object.entries(OWNPAGE).map(([k,n])=>'<button data-tab="protection" data-m="'+k+'"><span class="ni">'+NAVICON[k]+'</span>'+esc(n)+'<span class="nd" id="nd-'+k+'"></span></button>').join('');
-$('#nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;TAB=b.dataset.tab;MODPAGE=b.dataset.m||'';$$('#nav button').forEach(x=>x.classList.toggle('on',x===b));
+$('#nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('#appcol').scrollTop=0;TAB=b.dataset.tab;MODPAGE=b.dataset.m||'';$$('#nav button').forEach(x=>x.classList.toggle('on',x===b));
   $('#pgTitle').textContent=[...b.childNodes].find(n=>n.nodeType===3).textContent;
   $$('.protHead').forEach(c=>c.classList.toggle('hidden',!!MODPAGE));
   $$('[data-page]').forEach(p=>{p.classList.toggle('hidden',p.dataset.page!==TAB);if(p.dataset.page===TAB){p.classList.remove('enter');void p.offsetWidth;p.classList.add('enter');clearTimeout(p._en);p._en=setTimeout(()=>p.classList.remove('enter'),900)}});if(TAB==='protection'){$('#modGrid').innerHTML='';DIRTY={};loadModules(true)}else refreshTab()};
@@ -478,7 +527,7 @@ function renderOverviewState(){
   $('#tThr').textContent=fmt(thrToday);
   $('#tThrFoot').textContent=fmt(today.alerts||0)+' heuristic alerts · '+S.quarantine_count+' in quarantine';
   $('#tFiles').textContent=fmt(today.rt_scanned||0);
-  $('#tFilesFoot').textContent=S.realtime.processes_seen+' process starts checked';
+  $('#tFilesFoot').textContent=fmt(S.realtime.processes_seen)+' process starts checked';
   const comp=[
     ['File system watcher', rt.enabled&&rt.watching.length, rt.watching.length+' folders'+(rt.watch_failed&&rt.watch_failed.length?' · failed: '+rt.watch_failed.join(', '):'')],
     ['Process monitor', rt.process_monitor, S.admin?'ETW process-start trace':'WMI polling (not elevated)'],
@@ -487,21 +536,40 @@ function renderOverviewState(){
     ['Scheduled scans & updates', true, 'quick daily · full weekly · updates every few hours'],
     ['Kernel minifilter (pre-execution blocking)', S.driver&&S.driver.connected, S.driver&&S.driver.loaded?(S.driver.connected?'connected · '+fmt(S.driver.requests)+' image loads checked · '+fmt(S.driver.blocked)+' blocked':'loaded, agent not connected'):'not installed (see driver\\README.md)'],
   ];
-  const MN={soc:'SOC Analyst',realtime:'Real-Time Protection',malware:'Malware Protection',web:'Web Protection',ransomware:'Ransomware Protection',exploit:'Exploit Protection',patch:'Software & Updates',firewall:'Firewall',tools:'System Tools',identity:'Identity Protection',privacy:'Privacy Controls',vpn:'VPN',registry:'Registry Defender',changes:'Change Tracker',ai:'AI Defence'};
-  const LN={off:'No protection',normal:'Normal',hardcore:'Hardcore',pentagon:'Pentagon',custom:'Custom'};comp.unshift(['Protection level', S.level&&S.level!=='off', LN[S.level]||'-']);Object.entries(S.modules||{}).forEach(([k,v])=>{if(k!=='realtime')comp.push([MN[k]+' module',v.running&&!v.error,v.error?('error: '+v.error):v.running?'on':v.enabled?'starting':'off - turn on in Protection tab'])});
-  $('#components').innerHTML='<table>'+comp.map(c=>'<tr><td>'+(c[1]?icon('i-ok','s-good',''):icon('i-warn','s-warning',''))+' '+esc(c[0])+'</td><td class="muted small">'+esc(c[2])+'</td></tr>').join('')+'</table>';
+  const LN={off:'No protection',normal:'Normal',hardcore:'Hardcore',pentagon:'Pentagon',custom:'Custom'};comp.unshift(['Protection level', S.level&&S.level!=='off', LN[S.level]||'-']);
+  $('#components').innerHTML=comp.map(c=>'<div class="eng">'+(c[1]?'<svg class="s-good"><use href="#i-ok"/></svg>':'<svg class="s-warning"><use href="#i-warn"/></svg>')+'<div>'+esc(c[0])+'</div><div class="d">'+esc(c[2])+'</div></div>').join('');
+  const MN={soc:'SOC Analyst',winsec:'Windows Security',malware:'Malware Protection',web:'Web Protection',ransomware:'Ransomware',exploit:'Exploit Protection',patch:'Software & Updates',firewall:'Firewall',tools:'System Tools',identity:'Identity Protection',privacy:'Privacy Controls',vpn:'VPN',registry:'Registry Defender',changes:'Change Tracker',ai:'AI Defence',winsec:'Windows Security'};
+  const ms=Object.entries(S.modules||{}).filter(([k])=>k!=='realtime');
+  const mst=v=>v.busy?'busy':v.error?'err':v.running?'on':v.enabled?'busy':'off';
+  const on=ms.filter(([,v])=>v.running&&!v.error).length, bad=ms.filter(([,v])=>v.error&&v.enabled).length, off=ms.length-on;
+  $('#tMods').innerHTML=on+'<span class="muted" style="font-size:16px;font-weight:500"> / '+ms.length+'</span>';
+  $('#tModsFoot').textContent=bad?bad+' need'+(bad>1?'':'s')+' attention':off?off+' turned off':'Everything is on';
+  $('#ovModTxt').innerHTML='<b style="color:var(--text-primary)">'+on+' of '+ms.length+'</b> active';
+  $('#ovModBar').style.width=(ms.length?Math.round(100*on/ms.length):0)+'%';
+  $('#ovMods').innerHTML=ms.map(([k,v])=>'<button class="omod '+mst(v)+'" data-mod-go="'+esc(k)+'" title="'+esc((MN[k]||k)+': '+(v.error?'error: '+v.error:v.running?'on':v.enabled?'starting':'off'))+'"><span class="e">'+(MODICON[k]||'•')+'</span><span class="n">'+esc(MN[k]||k)+'</span><i></i></button>').join('');
 }
 async function loadOverview(){
   if(S) renderOverviewState();
-  const [ev,ctr]=await Promise.all([api('/api/events?limit=12'),api('/api/counters?days=14')]);
-  $('#feed').innerHTML=ev.length?ev.map(feedItem).join(''):'<div class="empty">No events yet.</div>';
+  const [ev,ctr,scans]=await Promise.all([api('/api/events?limit=60'),api('/api/counters?days=14'),api('/api/scans').catch(()=>[])]);
+  const g=groupEv(ev);$('#feed').innerHTML=g.length?g.slice(0,25).map(feedItem).join(''):'<div class="empty">No events yet.</div>';
+  renderOvScan(scans);
   const days=[];for(let i=13;i>=0;i--){const d=new Date(Date.now()-i*864e5);days.push(d.toISOString().slice(0,10))}
   const lbl=d=>new Date(d+'T12:00').toLocaleDateString([], {month:'numeric',day:'numeric'});
   stackBars('#cDaily',days.map(d=>({tick:lbl(d),title:new Date(d+'T12:00').toDateString(),values:[(ctr[d]||{}).threats||0,(ctr[d]||{}).alerts||0]})),['var(--critical)','var(--serious)'],['threats','alerts']);
-  stackBars('#cRt',days.map(d=>({tick:lbl(d),title:new Date(d+'T12:00').toDateString(),values:[(ctr[d]||{}).rt_scanned||0]})),['var(--series-1)'],['files']);
+  stackBars('#cRt',days.map(d=>({tick:lbl(d),title:new Date(d+'T12:00').toDateString(),values:[(ctr[d]||{}).rt_scanned||0]})),['var(--series-1)'],['files'],null,110);
 }
+function groupEv(ev){const out=[];for(const e of ev){const p=out[out.length-1];if(p&&p.title===e.title&&p.severity===e.severity&&(p.path||'')===(e.path||'')){p.n++;continue}out.push(Object.assign({n:1},e))}return out}
+function renderOvScan(list){const el=$('#ovScan');if(!el)return;const x=(Array.isArray(list)?list:[]).slice().sort((a,b)=>b.started-a.started)[0];
+  const btns='<div class="row" style="margin-top:12px"><button class="primary sm" onclick="startScan(\'quick\')">Quick scan</button><button class="ghost sm" data-go="scan">Full / custom…</button></div>';
+  if(!x){el.innerHTML='<div class="muted small">No scans yet.</div>'+btns;return}
+  const K={quick:'Quick scan',full:'Full scan',manual:'Custom scan'}, run=x.state==='running';
+  const res=run?'<span class="status s-info"><span class="spin"></span> Running</span>':x.threats?icon('i-bad','s-critical',x.threats+' threat'+(x.threats>1?'s':'')+' found'):x.alerts?icon('i-warn','s-warning',x.alerts+' alert'+(x.alerts>1?'s':'')+' to review'):icon('i-ok','s-good','Clean');
+  el.innerHTML='<div class="row" style="justify-content:space-between"><div><b>'+esc(K[x.kind]||x.kind)+'</b> <span class="muted small">· '+(run?'started '+ago(x.started):ago(x.finished||x.started))+(x.state&&x.state!=='done'&&!run?' · '+esc(x.state):'')+'</span></div>'+res+'</div>'+
+    '<div class="lscan"><div><div class="k">Files</div><div class="v">'+fmt(x.scanned)+'</div></div><div><div class="k">Data</div><div class="v">'+bytes(x.bytes)+'</div></div><div><div class="k">Took</div><div class="v">'+dur((x.finished||Date.now()/1000)-x.started)+'</div></div></div>'+
+    '<div class="muted small">'+fmt(x.errors||0)+' unreadable file'+(x.errors===1?'':'s')+' · '+fmt(S?S.quarantine_count:0)+' in quarantine · '+fmt((list||[]).length)+' scans in history</div>'+btns}
+document.addEventListener('click',e=>{const g=e.target.closest('[data-go]');if(g&&!g.closest('#nav')){route(g.dataset.go);return}const m=e.target.closest('[data-mod-go]');if(m){const k=m.dataset.modGo;if(OWNPAGE[k])goMod(k);else route('protection')}});
 const sevIcon=e=>e.severity==='critical'?'<svg class="s-critical"><use href="#i-bad"/></svg>':e.severity==='warning'?'<svg class="s-serious"><use href="#i-warn"/></svg>':'<svg class="s-info"><use href="#i-info"/></svg>';
-const feedItem=e=>'<div class="item">'+sevIcon(e)+'<div style="min-width:0"><div class="t">'+esc(e.title)+'</div>'+(e.path?'<div class="p mono ellipsis" title="'+esc(e.path)+'">'+esc(e.path)+'</div>':'')+
+const feedItem=e=>'<div class="item">'+sevIcon(e)+'<div style="min-width:0"><div class="t">'+esc(e.title)+(e.n>1?'<span class="x">×'+e.n+'</span>':'')+'</div>'+(e.path?'<div class="p mono ellipsis" title="'+esc(e.path)+'">'+esc(e.path)+'</div>':'')+
   (e.detail&&e.detail.action?'<div class="p">'+esc(e.detail.action)+(e.detail.killed&&e.detail.killed.length?' · killed PID '+e.detail.killed.join(','):'')+'</div>':'')+'</div><div class="muted small" style="white-space:nowrap">'+ago(e.ts)+'</div></div>';
 async function rtCmd(b){await api('/api/realtime',b);loadState()}
 
@@ -630,7 +698,7 @@ async function loadSettings(){
    '<div>Heuristic alerts</div><div class="row"><span class="muted small">Auto-quarantine when score ≥</span><input type="number" id="s_hq" value="'+a.quarantine_heuristic_min_score+'" style="width:80px"><span class="muted small">(0 = never, just alert)</span></div>'+
    '<div class="h">Notifications</div>'+
    '<div>Pop-up alerts</div><div>'+chk('s_notify',a.notify&&(CFG.notifications||{}).popups!==false,'Show Windows pop-up notifications')+'</div>'+
-   '<div>Alert me about</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">'+Object.entries({threats:'Threats found / blocked',scans:'Scans started &amp; finished',updates:'Signature updates',modules:'Modules turned on/off',protection:'Protection paused / resumed, driver',web:'Blocked websites',vpn:'VPN connected / disconnected',privacy:'Remote access programs, webcam use',ai:'AI skills &amp; permissions',soc:'SOC Analyst findings, daily brief',changes:'New tasks, services &amp; startup items'}).map(([k,l])=>chk('n_'+k,(CFG.notifications||{})[k]!==false,l)).join('')+'</div>'+
+   '<div>Alert me about</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">'+Object.entries({threats:'Threats found / blocked',scans:'Scans started &amp; finished',updates:'Signature updates',modules:'Modules turned on/off',protection:'Protection paused / resumed, driver, Windows Security',web:'Blocked websites',vpn:'VPN connected / disconnected',privacy:'Remote access programs, webcam use',ai:'AI skills &amp; permissions',soc:'SOC Analyst findings, daily brief',changes:'New tasks, services &amp; startup items'}).map(([k,l])=>chk('n_'+k,(CFG.notifications||{})[k]!==false,l)).join('')+'</div>'+
    '<div class="h">App</div>'+
    '<div>Startup</div><div>'+chk('s_splash',(CFG.ui||{}).splash_on_startup!==false,'Show the nAV splash screen when Windows starts')+'</div>'+
    '<div class="h">Scanning</div>'+
@@ -672,9 +740,9 @@ $('#btnUpdate').onclick=async()=>{const r=await api('/api/update',{});toast(r.st
 
 /* ---------- charts ---------- */
 function niceMax(v){const raw=Math.max(1,v/4),p=Math.pow(10,Math.floor(Math.log10(raw))),n=raw/p;let st=(n<=1?1:n<=2?2:n<=2.5?2.5:n<=5?5:10)*p;if(st<1)st=1;if(st===2.5)st=3;return st*4}
-function stackBars(sel,data,colors,names,onClick){
+function stackBars(sel,data,colors,names,onClick,H0){
   const el=$(sel);if(!data.length){el.innerHTML='<div class="empty">No data yet.</div>';return}
-  const W=el.clientWidth||520,H=190,m={l:44,r:8,t:10,b:24},iw=W-m.l-m.r,ih=H-m.t-m.b;
+  const W=el.clientWidth||520,H=H0||190,m={l:44,r:8,t:10,b:24},iw=W-m.l-m.r,ih=H-m.t-m.b;
   const max=niceMax(Math.max(...data.map(d=>d.values.reduce((a,b)=>a+b,0)),1)),step=iw/data.length,bw=Math.max(4,Math.min(34,step-2)),y=v=>m.t+ih-v/max*ih;
   let s='<svg viewBox="0 0 '+W+' '+H+'" height="'+H+'">';
   for(let i=0;i<=4;i++){const v=max/4*i,yy=y(v);s+='<line x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+yy+'" y2="'+yy+'" stroke="'+(i?'var(--grid)':'var(--axis)')+'"/><text x="'+(m.l-6)+'" y="'+(yy+3.5)+'" text-anchor="end">'+fmt(Math.round(v))+'</text>'}
@@ -699,7 +767,7 @@ window.addEventListener('resize',()=>{clearTimeout(window._rz);window._rz=setTim
 
 /* ---------- protection modules ---------- */
 let MODS=[], MODOPEN={}, DIRTY={}, SAVEST={};
-const MODICON={soc:'🕵',realtime:'⚡',malware:'🛡',web:'🌐',ransomware:'🔒',exploit:'🧱',patch:'📦',firewall:'🔥',tools:'🧰',identity:'🪪',privacy:'👁',vpn:'🔑',registry:'🗝',changes:'🧾',ai:'🤖'};
+const MODICON={soc:'🕵',winsec:'🪟',realtime:'⚡',malware:'🛡',web:'🌐',ransomware:'🔒',exploit:'🧱',patch:'📦',firewall:'🔥',tools:'🧰',identity:'🪪',privacy:'👁',vpn:'🔑',registry:'🗝',changes:'🧾',ai:'🤖'};
 /* ---------- protection levels ---------- */
 let LVL=null;
 const LVLC={off:'#8a8a8a',normal:'#0ca30c',hardcore:'#f08c00',pentagon:'#dc3c3d'}, LVLI={off:'○',normal:'🛡',hardcore:'🔥',pentagon:'🏛'};
@@ -738,7 +806,7 @@ async function loadModules(force){
   if(shown('firewall'))refreshFw();
 }
 function modTiles(ms){
-  const st=m=>m.busy?['busy',m.busy+'…']:m.error?['err',m.enabled?'Needs attention':'Off']:m.running?['on','Protected']:m.enabled?['busy','Starting…']:['off','Off'];
+  const st=m=>m.busy?['busy',m.busy+'…']:m.id==='winsec'&&m.running&&!m.error&&m.status&&m.status.counts&&(m.status.counts.bad||m.status.counts.warn)?[m.status.counts.bad?'err':'busy',(m.status.counts.bad?m.status.counts.bad+' problem'+(m.status.counts.bad>1?'s':''):m.status.counts.warn+' to look at')]:m.error?['err',m.enabled?'Needs attention':'Off']:m.running?['on','Protected']:m.enabled?['busy','Starting…']:['off','Off'];
   const on=ms.filter(m=>m.running&&!m.error).length;
   return '<div class="mtiles"><div class="mthead"><div><b>'+on+' of '+ms.length+'</b> modules active</div><div class="mtbar"><div style="width:'+Math.round(100*on/ms.length)+'%"></div></div></div>'+
     ms.map(m=>{const [c,t]=st(m);return '<div class="mtile '+c+'" data-act="'+(OWNPAGE[m.id]?'go':'goc')+'" data-id="'+m.id+'" title="'+esc(m.summary)+'">'+
@@ -931,6 +999,15 @@ const MODR={
        (['reverted','blocked'].includes(c.action)?'<button class="link" data-act="rg-allow" data-id="'+c.id+'">Allow</button>':['new','changed','removed-by-you'].includes(c.action)?'<button class="link" data-act="rg-revert" data-id="'+c.id+'">'+(c.action==='new'?'Remove':'Undo')+'</button>':'')+'</td></tr>'}).join('')+'</table></div>':'<div class="empty">✓ No changes since Registry Defender started watching.</div>')+'</div>';
    h+='<div class="modsec"><h3>Programs that start with Windows</h3>'+((s.startup||[]).length?'<table><tr><th>Name</th><th>Command</th><th>Registry</th><th></th></tr>'+s.startup.map(x=>'<tr><td><b>'+esc(x.name)+'</b></td><td class="mono small" style="overflow-wrap:anywhere">'+esc(x.command).slice(0,160)+'</td><td class="small muted">'+esc(x.where)+'</td><td><button class="link" style="color:var(--crit-text)" data-act="rg-rm" data-loc="'+esc(x.loc)+'" data-n="'+esc(x.name)+'">Remove</button></td></tr>').join('')+'</table>':'<div class="empty">No startup programs in the registry.</div>')+'</div>';
    return h},
+ winsec(m){const s=m.status||{};if(!m.running)return '';
+   if(!s.checked)return '<div class="modsec"><div class="empty"><span class="spin"></span> Checking Windows security settings…</div></div>';
+   const C=s.counts||{},IC={good:['i-ok','s-good'],info:['i-info','s-info'],warn:['i-warn','s-warning'],bad:['i-bad','s-critical']};
+   let h='<div class="modsec">'+kv4([['Problems','<span class="'+(C.bad?'s-critical':'s-good')+'">'+fmt(C.bad||0)+'</span>'],['Worth a look','<span class="'+(C.warn?'s-warning':'s-good')+'">'+fmt(C.warn||0)+'</span>'],['OK','<span class="s-good">'+fmt(C.good||0)+'</span>'],['Accepted by you',fmt(s.accepted||0)]])+
+     '<div class="row" style="margin-top:10px"><button class="primary" data-act="ws-check"'+(s.checking?' disabled':'')+'>'+(s.checking?'<span class="spin"></span> Checking…':'Check now')+'</button><span class="muted small">Checked '+ago(s.checked)+' · Windows Security can\'t show nAV (only Microsoft-approved vendors can register there), so nAV checks the same things itself and alerts you when one gets worse</span></div></div>';
+   (s.areas||[]).forEach(a=>{const rows=(s.checks||[]).filter(c=>c.area===a);if(!rows.length)return;
+     h+='<div class="modsec"><h3>'+esc(a)+'</h3><table>'+rows.map(c=>{const [i,cl]=IC[c.accepted?'info':c.state]||IC.info,bad=c.state==='warn'||c.state==='bad';
+       return '<tr><td style="width:26px;vertical-align:top">'+icon(i,cl,'')+'</td><td><b>'+esc(c.name)+'</b><div class="small">'+esc(c.detail)+'</div>'+(c.how&&!c.accepted?'<div class="muted small">→ '+esc(c.how)+'</div>':'')+(c.accepted?'<div class="muted small">Accepted by you - no alerts about it</div>':'')+'</td><td style="text-align:right;white-space:nowrap;vertical-align:top">'+(bad?'<button class="link" data-act="ws-'+(c.accepted?'unaccept':'accept')+'" data-id="'+esc(c.id)+'">'+(c.accepted?'Alert me again':'Accept')+'</button>':'')+'</td></tr>'}).join('')+'</table></div>'});
+   return h},
  changes(m){const s=m.status||{};if(!m.running)return '';const K=s.kinds||{},C=s.counts||{},cap=x=>x?x[0].toUpperCase()+x.slice(1):'';
    if(!s.checked)return '<div class="modsec"><div class="empty"><span class="spin"></span> Taking the first look…</div></div>';
    const LV={high:'critical',medium:'medium',low:'low'},LN={high:'Look at this',medium:'Unusual',low:'Normal'};
@@ -1052,6 +1129,8 @@ async function extAct(a,b){
   else if(a==='rg-allow'){if(!confirm('Allow this change? It is applied again and trusted from now on.'))return;done(await modAct('registry','allow',{id:b.dataset.id}),'Change allowed')}
   else if(a==='rg-revert'){done(await modAct('registry','revert',{id:b.dataset.id}),'Undone')}
   else if(a==='rg-rm'){if(!confirm('Remove '+b.dataset.n+' from Windows startup? (The program itself stays installed.)'))return;done(await modAct('registry','remove_startup',{loc:b.dataset.loc}),b.dataset.n+' removed from startup')}
+  else if(a==='ws-check'){await modAct('winsec','check');toast('Checking…');setTimeout(()=>loadModules(true),1500);setTimeout(()=>loadModules(true),20000)}
+  else if(a==='ws-accept'||a==='ws-unaccept'){done(await modAct('winsec',a.slice(3),{id:b.dataset.id}),a==='ws-accept'?'Accepted - no alerts about it':'You will be alerted again')}
   else if(a==='ch-off'){if(!confirm('Turn this off?\n\n'+b.dataset.n+'\n\nNothing is deleted; you can turn it back on from this page.'))return;done(await modAct('changes','disable',{kind:b.dataset.k,key:b.dataset.key}),'Turned off')}
   else if(a==='ch-on'){done(await modAct('changes','enable',{id:b.dataset.id}),'Turned back on')}
   else if(a==='ch-all'){CHALL=!CHALL;loadModules(true)}
