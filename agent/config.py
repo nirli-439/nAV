@@ -112,6 +112,8 @@ DEFAULTS = {
         "exploit": {"enabled": False, "rules": {}, "harden_apps": True, "driver_blocklist": True,
                     "allow_programs": []},
         "changes": {"enabled": True, "check_seconds": 60},
+        "winsec": {"enabled": True, "check_minutes": 10, "accepted": [],   # accepted: warnings the user decided to live with
+                   "profile": "baseline"},                               # alignment target: baseline | hardened | strict
         "registry": {"enabled": True, "mode": "protect"},          # protect = revert hijacks | alert
         "ai": {"enabled": True, "scan_every_minutes": 30},
         # off until the user turns it on: it sends security metadata to Anthropic and uses their Claude plan

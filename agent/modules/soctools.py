@@ -284,6 +284,16 @@ def recent_changes(agent, a):
             "already_here_and_risky": [row(c, c["value"]) for c in s["attention"][:30]]}
 
 
+def windows_security(agent, a):
+    m = agent.modules.mods.get("winsec")
+    if not (m and m.running):
+        return "Windows Security module is off"
+    s = m.status()
+    return {"checked": t(s["checked"]), "target_profile": s["profile"],
+            "alignment": [{k: p[k] for k in ("name", "like", "score", "passed", "total", "accepted", "todo")} for p in s["profiles"]],
+            "checks": [{k: c.get(k) for k in ("id", "area", "name", "state", "detail", "accepted", "tier")} for c in s["checks"]]}
+
+
 def vulnerable_software(agent, a):
     m = agent.modules.mods.get("patch")
     if not (m and m.running):
@@ -326,6 +336,10 @@ TOOLS = {
                        "subscriptions that were added or changed, and older ones that look risky.", {"hours": _N}),
     "recent_programs": (recent_programs, "Executables and scripts that recently appeared in user folders.", {"hours": _N}),
     "network_exposure": (network_exposure, "Ports reachable from the network and the firewall state.", {}),
+    "windows_security": (windows_security, "Windows security settings: firewall, Windows Update, UAC, Secure Boot, test signing, "
+                         "memory integrity, BitLocker, SmartScreen, Defender, standard user, macros, PowerShell, USB, allowlisting, restore "
+                         "points; and how well the PC aligns with the Baseline / Hardened / Strict profiles (tier = the first "
+                         "profile that asks for a check). 'accepted' = the user decided to live with it.", {}),
     "vulnerable_software": (vulnerable_software, "Installed software with known CVEs or pending updates.", {}),
     "blocked_domains": (blocked_domains, "Dangerous domains nAV blocked.", {}),
     "ai_tools": (ai_tools, "Risky permissions, skills and MCP servers of the AI tools on this PC.", {}),

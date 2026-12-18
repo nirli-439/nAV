@@ -273,6 +273,15 @@ main{max-width:1640px}
 @media(max-width:1000px){.hero{flex-wrap:wrap}.hero .row{width:100%}}
 .tiles{grid-template-columns:repeat(auto-fit,minmax(148px,1fr))}
 @media(min-width:901px){nav button{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+/* ---------- windows security profiles ---------- */
+.wsprof{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:8px}
+.wsp{position:relative;text-align:left;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:11px 13px;color:var(--text-primary);font:inherit;cursor:pointer}
+.wsp:hover{border-color:rgba(255,255,255,.22)}.wsp.on{border-color:var(--series-1);box-shadow:0 0 0 1px var(--series-1) inset}
+.wsp .wsc{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.wst{position:absolute;top:-8px;left:12px;background:var(--series-1);color:#fff;font-size:10.5px;font-weight:700;border-radius:8px;padding:1px 7px}
+.wstier{display:inline-block;font-size:10.5px;font-weight:600;border-radius:8px;padding:0 6px;margin-left:6px;vertical-align:1px;border:1px solid var(--border);color:var(--text-secondary)}
+.wstier.t-baseline{color:var(--good);border-color:currentColor}.wstier.t-hardened{color:var(--warning);border-color:currentColor}.wstier.t-strict{color:var(--critical);border-color:currentColor}
+tr.wsopt td{opacity:.6}
 </style>
 </head>
 <body>
@@ -317,6 +326,7 @@ main{max-width:1640px}
     <div class="card tile"><div class="label">Real-time protection</div><div class="value" id="tRt">—</div><div class="foot" id="tRtFoot"></div></div>
     <div class="card tile go" data-go="settings"><div class="label">Signatures</div><div class="value" id="tSig">—</div><div class="foot" id="tSigFoot"></div></div>
     <div class="card tile go" data-go="events"><div class="label">Threats blocked today</div><div class="value" id="tThr">—</div><div class="foot" id="tThrFoot"></div></div>
+    <div class="card tile" data-mod-go="winsec" style="cursor:pointer" title="Windows security settings vs. your chosen profile"><div class="label">Security posture</div><div class="value" id="tPos">—</div><div class="foot" id="tPosFoot"></div></div>
     <div class="card tile go" data-go="protection"><div class="label">Modules active</div><div class="value" id="tMods">—</div><div class="foot" id="tModsFoot"></div></div>
   </div>
   <div class="ovrow">
@@ -501,6 +511,7 @@ async function loadState(){
   if(!S.admin) b+='<div class="banner warn"><svg class="s-warning"><use href="#i-warn"/></svg><div><b>Agent is not running elevated.</b> System folders (C:\\Windows\\Temp) can\'t be watched and the process monitor falls back to 1-second polling. Run <span class="mono">install.ps1</span> to install it as an elevated startup task.</div></div>';
   if(S.signatures.is_fallback) b+='<div class="banner crit"><svg class="s-critical"><use href="#i-bad"/></svg><div><b>No real signature database yet.</b> Go to Settings → Update now.</div></div>';
   if(sig.finished && Date.now()/1000-sig.finished>3*86400) b+='<div class="banner warn"><svg class="s-warning"><use href="#i-warn"/></svg><div><b>Signatures are '+Math.round((Date.now()/1000-sig.finished)/86400)+' days old.</b> Updates may be failing — check the Events tab.</div></div>';
+  if(S.posture&&S.posture.bad) b+='<div class="banner warn" data-mod-go="winsec" style="cursor:pointer"><svg class="s-warning"><use href="#i-warn"/></svg><div><b>'+S.posture.bad+' serious security setting'+(S.posture.bad>1?'s':'')+' off for your '+esc(S.posture.profile)+' profile.</b> Open Windows Security to see what to fix →</div></div>';
   $('#banners').innerHTML=b;
   if(TAB==='overview') renderOverviewState();
   if(TAB==='protection'&&LVL&&S.level!==LVL.current) renderLevels();
@@ -521,6 +532,10 @@ function renderOverviewState(){
     '</div></div><div class="row">'+(ok?'<button class="ghost" onclick="rtCmd({pause:15})">Pause 15 min</button>':'<button class="primary" onclick="rtCmd({enabled:true})">Turn on</button>')+
     '<button class="primary" onclick="startScan(\'quick\')">Quick scan</button></div>';
   $('#tRt').innerHTML=ok?icon('i-ok','s-good','On'):rt.enabled?icon('i-warn','s-warning','Paused'):icon('i-bad','s-critical','Off');
+  const po=S.posture;
+  if(po){const col=po.aligned?'s-good':po.bad?'s-critical':'s-warning';$('#tPos').innerHTML='<span class="'+col+'">'+po.score+'%</span>';
+    $('#tPosFoot').textContent=po.profile+' profile · '+(po.aligned?'aligned':po.todo+' to fix'+(po.bad?' ('+po.bad+' serious)':''))}
+  else{$('#tPos').textContent='—';$('#tPosFoot').textContent=S.modules&&S.modules.winsec&&S.modules.winsec.running?'Checking…':'Windows Security module is off'}
   $('#tRtFoot').textContent=fmt(rt.stats.scanned)+' files checked since start · queue '+rt.queue;
   $('#tSig').textContent=sig.stats?fmt(sig.stats.total):'—';
   $('#tSigFoot').textContent=sig.finished?('Updated '+ago(sig.finished)+' · '+fmt(src.yara_rules)+' YARA rules'):'Never updated';
@@ -1002,11 +1017,21 @@ const MODR={
  winsec(m){const s=m.status||{};if(!m.running)return '';
    if(!s.checked)return '<div class="modsec"><div class="empty"><span class="spin"></span> Checking Windows security settings…</div></div>';
    const C=s.counts||{},IC={good:['i-ok','s-good'],info:['i-info','s-info'],warn:['i-warn','s-warning'],bad:['i-bad','s-critical']};
-   let h='<div class="modsec">'+kv4([['Problems','<span class="'+(C.bad?'s-critical':'s-good')+'">'+fmt(C.bad||0)+'</span>'],['Worth a look','<span class="'+(C.warn?'s-warning':'s-good')+'">'+fmt(C.warn||0)+'</span>'],['OK','<span class="s-good">'+fmt(C.good||0)+'</span>'],['Accepted by you',fmt(s.accepted||0)]])+
-     '<div class="row" style="margin-top:10px"><button class="primary" data-act="ws-check"'+(s.checking?' disabled':'')+'>'+(s.checking?'<span class="spin"></span> Checking…':'Check now')+'</button><span class="muted small">Checked '+ago(s.checked)+' · Windows Security can\'t show nAV (only Microsoft-approved vendors can register there), so nAV checks the same things itself and alerts you when one gets worse</span></div></div>';
+   const PF=s.profiles||[],TP=PF.find(p=>p.target)||PF[0]||{},TN={baseline:'Baseline',hardened:'Hardened',strict:'Strict'};
+   let h='<div class="modsec"><h3>Alignment profile <span class="muted small" style="font-weight:400">· pick the level you want this PC to meet; nAV scores it and alerts when it slips</span></h3><div class="wsprof">'+
+     PF.map(p=>{const col=p.aligned?'var(--good)':p.score>=70?'var(--warning)':'var(--critical)';
+       return '<button class="wsp'+(p.target?' on':'')+'" data-act="ws-profile" data-id="'+p.id+'"><div class="row" style="justify-content:space-between"><b>'+esc(p.name)+'</b><span class="wsc" style="color:'+col+'">'+p.score+'%</span></div>'+
+       '<div class="muted small">'+esc(p.like)+'</div><div class="mtbar" style="margin:8px 0 6px"><div style="width:'+p.score+'%;background:'+col+'"></div></div>'+
+       '<div class="small">'+(p.aligned?'✓ Aligned':p.todo.length+' to fix')+' · '+p.passed+'/'+(p.total-p.accepted)+' pass'+(p.accepted?' · '+p.accepted+' accepted':'')+'</div>'+
+       (p.target?'<div class="wst">Your target</div>':'')+'</button>'}).join('')+'</div>'+
+     '<div class="muted small" style="margin-top:8px">'+esc(TP.desc||'')+'</div></div>';
+   h+='<div class="modsec">'+kv4([['Problems','<span class="'+(C.bad?'s-critical':'s-good')+'">'+fmt(C.bad||0)+'</span>'],['Worth a look','<span class="'+(C.warn?'s-warning':'s-good')+'">'+fmt(C.warn||0)+'</span>'],['OK','<span class="s-good">'+fmt(C.good||0)+'</span>'],['Accepted by you',fmt(s.accepted||0)]])+
+     '<div class="row" style="margin-top:10px"><button class="primary" data-act="ws-check"'+(s.checking?' disabled':'')+'>'+(s.checking?'<span class="spin"></span> Checking…':'Check now')+'</button>'+
+     '<button class="ghost" data-act="ws-restore"'+(s.restoring?' disabled':'')+' title="Make a Windows restore point before you change security settings">'+(s.restoring?'<span class="spin"></span> Creating…':'Create restore point')+'</button>'+
+     '<span class="muted small">Checked '+ago(s.checked)+' · counts cover your '+esc(TP.name||'')+' target · nAV only reports, it changes nothing here. Before applying a stricter profile, make a restore point; for a full audit try HardeningKitty or Microsoft\'s Security Compliance Toolkit in audit mode.</span></div></div>';
    (s.areas||[]).forEach(a=>{const rows=(s.checks||[]).filter(c=>c.area===a);if(!rows.length)return;
-     h+='<div class="modsec"><h3>'+esc(a)+'</h3><table>'+rows.map(c=>{const [i,cl]=IC[c.accepted?'info':c.state]||IC.info,bad=c.state==='warn'||c.state==='bad';
-       return '<tr><td style="width:26px;vertical-align:top">'+icon(i,cl,'')+'</td><td><b>'+esc(c.name)+'</b><div class="small">'+esc(c.detail)+'</div>'+(c.how&&!c.accepted?'<div class="muted small">→ '+esc(c.how)+'</div>':'')+(c.accepted?'<div class="muted small">Accepted by you - no alerts about it</div>':'')+'</td><td style="text-align:right;white-space:nowrap;vertical-align:top">'+(bad?'<button class="link" data-act="ws-'+(c.accepted?'unaccept':'accept')+'" data-id="'+esc(c.id)+'">'+(c.accepted?'Alert me again':'Accept')+'</button>':'')+'</td></tr>'}).join('')+'</table></div>'});
+     h+='<div class="modsec"><h3>'+esc(a)+'</h3><table>'+rows.map(c=>{const opt=c.tier&&!c.required,[i,cl]=IC[c.accepted||(opt&&c.state!=='good')?'info':c.state]||IC.info,bad=(c.state==='warn'||c.state==='bad')&&!opt;
+       return '<tr'+(opt?' class="wsopt"':'')+'><td style="width:26px;vertical-align:top">'+icon(i,cl,'')+'</td><td><b>'+esc(c.name)+'</b>'+(c.tier?' <span class="wstier t-'+c.tier+'" title="First asked for by the '+TN[c.tier]+' profile">'+TN[c.tier]+'</span>':'')+'<div class="small">'+esc(c.detail)+'</div>'+(c.how&&!c.accepted&&c.state!=='good'?'<div class="muted small">→ '+esc(c.how)+'</div>':'')+(c.accepted?'<div class="muted small">Accepted by you - no alerts about it</div>':opt&&c.state!=='good'?'<div class="muted small">Not needed for '+esc(TP.name||'')+' - no alerts about it</div>':'')+'</td><td style="text-align:right;white-space:nowrap;vertical-align:top">'+(bad||c.accepted?'<button class="link" data-act="ws-'+(c.accepted?'unaccept':'accept')+'" data-id="'+esc(c.id)+'">'+(c.accepted?'Alert me again':'Accept')+'</button>':'')+'</td></tr>'}).join('')+'</table></div>'});
    return h},
  changes(m){const s=m.status||{};if(!m.running)return '';const K=s.kinds||{},C=s.counts||{},cap=x=>x?x[0].toUpperCase()+x.slice(1):'';
    if(!s.checked)return '<div class="modsec"><div class="empty"><span class="spin"></span> Taking the first look…</div></div>';
@@ -1130,6 +1155,8 @@ async function extAct(a,b){
   else if(a==='rg-revert'){done(await modAct('registry','revert',{id:b.dataset.id}),'Undone')}
   else if(a==='rg-rm'){if(!confirm('Remove '+b.dataset.n+' from Windows startup? (The program itself stays installed.)'))return;done(await modAct('registry','remove_startup',{loc:b.dataset.loc}),b.dataset.n+' removed from startup')}
   else if(a==='ws-check'){await modAct('winsec','check');toast('Checking…');setTimeout(()=>loadModules(true),1500);setTimeout(()=>loadModules(true),20000)}
+  else if(a==='ws-profile'){done(await modAct('winsec','profile',{profile:b.dataset.id}),'Target profile set')}
+  else if(a==='ws-restore'){if(!confirm('Create a Windows restore point now? It takes a minute or two. Windows makes at most one every 24 hours.'))return;toast('Creating restore point…');const r=await modAct('winsec','restore_point');r&&r.ok?toast('Restore point created'):toast((r&&r.error)||'Failed');loadModules(true)}
   else if(a==='ws-accept'||a==='ws-unaccept'){done(await modAct('winsec',a.slice(3),{id:b.dataset.id}),a==='ws-accept'?'Accepted - no alerts about it':'You will be alerted again')}
   else if(a==='ch-off'){if(!confirm('Turn this off?\n\n'+b.dataset.n+'\n\nNothing is deleted; you can turn it back on from this page.'))return;done(await modAct('changes','disable',{kind:b.dataset.k,key:b.dataset.key}),'Turned off')}
   else if(a==='ch-on'){done(await modAct('changes','enable',{id:b.dataset.id}),'Turned back on')}

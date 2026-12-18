@@ -70,8 +70,9 @@ from modules.regdefender import RegistryDefender  # noqa: E402
 from modules.aidefense import AIDefence  # noqa: E402
 from modules.soc import SocAnalyst  # noqa: E402
 from modules.changes import ChangeTracker  # noqa: E402
+from modules.winsec import WindowsSecurity  # noqa: E402
 
-MODULES = [SocAnalyst, RealTimeModule, MalwareModule, WebProtection, Firewall, RansomwareProtection, ExploitProtection,
+MODULES = [SocAnalyst, RealTimeModule, MalwareModule, WindowsSecurity, WebProtection, Firewall, RansomwareProtection, ExploitProtection,
            PatchManagement, RegistryDefender, ChangeTracker, IdentityProtection, PrivacyControls, AIDefence, SystemTools, VPN]
 
 
@@ -161,6 +162,13 @@ class Agent:
         return {"db": str(config.active_db()), "status": updater.read_status() or {},
                 "is_fallback": config.current_db() is None}
 
+    def posture(self):
+        m = self.modules.mods.get("winsec")
+        try:
+            return m.posture() if m and m.running else None
+        except Exception:
+            return None
+
     def state(self):
         up = updater.read_status() or {}
         today = store.counters(1).get(time.strftime("%Y-%m-%d"), {})
@@ -181,6 +189,7 @@ class Agent:
             "allowlist_count": len(store.allowlist()),
             "driver": self.state_driver(),
             "modules": self.modules.summary(),
+            "posture": self.posture(),
             "notifications_unread": store.unread_notifications(),
             "level": levels.detect(),
         }

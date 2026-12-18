@@ -106,6 +106,7 @@ for _k, _v in _FW.items():
     # Registry Defender: off only at "No protection"; elsewhere hijacks and tampering are reverted
     PRESETS[_k]["values"]["modules"]["registry"] = {"enabled": _k != "off", "mode": "protect"}
     PRESETS[_k]["values"]["modules"]["changes"] = {"enabled": _k != "off"}
+    PRESETS[_k]["values"]["modules"]["winsec"] = {"enabled": _k != "off"}
 PRESETS["normal"]["desc"] += " Firewall guard keeps Windows Firewall on and logs blocked connections."
 PRESETS["pentagon"]["desc"] += " On public networks all incoming connections are blocked (shields up)."
 
