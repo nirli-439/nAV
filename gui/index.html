@@ -632,7 +632,7 @@ async function showScan(id){
   hbar('#cTypes',top.map(([k,v])=>({label:k==='UNKNOWN'?'Unknown':k==='OTHER'?'Not identified':k,value:v})));
 }
 const findingActions=f=>f.action==='alert'?'<button class="link" data-act="quarantine" data-path="'+esc(f.path)+'" data-name="'+esc(f.name)+'">Quarantine</button><button class="link" data-act="allow" data-path="'+esc(f.path)+'">Allow</button><button class="link" data-act="vt-check" data-path="'+esc(f.path)+'">Reputation</button><button class="link" data-act="reveal" data-path="'+esc(f.path)+'">Show</button>':'';
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;let r;if(/^vt-/.test(a)){b.disabled=true;try{await extAct(a,b)}finally{b.disabled=false}return}if(!/^(reveal|allow|quarantine|qfp|restore|qdelete|unallow)$/.test(a))return;
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;let r;if(/^(vt|ex)-/.test(a)){b.disabled=true;try{await extAct(a,b)}finally{b.disabled=false}return}if(!/^(reveal|allow|quarantine|qfp|restore|qdelete|unallow)$/.test(a))return;
   if(a==='reveal') r=await api('/api/reveal',{path:b.dataset.path});
   if(a==='allow'){if(!confirm('Allow this file? nAV will never flag this exact file (SHA-256) again.'))return;r=await api('/api/allow',{path:b.dataset.path});}
   if(a==='quarantine') r=await api('/api/quarantine/file',{path:b.dataset.path,name:b.dataset.name});
@@ -692,7 +692,13 @@ function renderAppUpdate(u){
 $('#auCheck').onclick=async()=>{$('#auCheck').disabled=true;$('#auCheck').textContent='Checking…';const u=await api('/api/app/update',{action:'check'});$('#auCheck').textContent='Check for updates';renderAppUpdate(u);toast(u.error?u.error:u.newer?'nAV '+u.latest+' is available':'nAV is up to date')};
 $('#auInstall').onclick=async()=>{if(!confirm('Install the nAV update now? Protection restarts for about a minute.'))return;await api('/api/app/update',{action:'install'});setTimeout(async()=>renderAppUpdate(await api('/api/app/update')),500)};
 $('#auMode').onchange=async e=>{await api('/api/config',{app_update:{mode:e.target.value}});toast('✓ Saved')};
-async function loadSettings(){
+let EXCL=null;
+async function loadExcl(){try{EXCL=await api('/api/exclusions')}catch(e){EXCL={error:'agent not reachable'}}renderExcl()}
+function renderExcl(){const el=$('#exclList');if(!el||!EXCL)return;if(EXCL.error){el.innerHTML='<div class="muted small">'+esc(EXCL.error)+'</div>';return}
+  const S=EXCL.scopes||{},T=EXCL.types||{},it=EXCL.items||[];
+  el.innerHTML=it.length?'<table><tr><th>Excluded</th><th>Type</th><th>Left out of</th><th></th></tr>'+it.map(i=>'<tr><td><span class="mono" style="overflow-wrap:anywhere">'+esc(i.value)+'</span>'+(i.note?'<div class="muted small">'+esc(i.note)+'</div>':'')+(i.risk?'<div class="small s-warning">⚠ '+esc(i.risk.charAt(0).toUpperCase()+i.risk.slice(1))+'</div>':'')+'</td><td class="small">'+esc(T[i.type]||i.type)+'</td><td class="small">'+esc(S[i.scope]||i.scope)+'</td><td style="text-align:right"><button class="link" data-act="ex-del" data-id="'+esc(i.id)+'" data-n="'+esc(i.value)+'" type="button">Remove</button></td></tr>').join('')+'</table>':'<div class="empty" style="padding:12px">No exclusions of your own - nAV scans and watches everything except the built-in list below.</div>'}
+async function loadSettings(){await loadSettings0();loadExcl()}
+async function loadSettings0(){
   api('/api/app/update').then(renderAppUpdate);
   CFG=await api('/api/config');const st=S&&S.signatures.status||{},src=st.sources||{},u=await api('/api/update');
   $('#sigInfo').innerHTML=st.finished?'<table><tr><td>Database version</td><td class="mono">'+esc(st.version)+' · '+bytes(st.size)+' · built '+when(st.finished)+' in '+st.seconds+'s</td></tr>'+
@@ -707,7 +713,12 @@ async function loadSettings(){
    '<div>Process monitor</div><div>'+chk('s_pm',r.process_monitor,'Scan every program (and script) when it starts; kill it if malicious')+'</div>'+
    '<div>USB drives</div><div>'+chk('s_usb',r.watch_removable,'Watch and scan removable drives when connected')+'</div>'+
    '<div>Watched folders</div><div><textarea id="s_watch" rows="4">'+esc(r.watch_paths.join('\n'))+'</textarea></div>'+
-   '<div>Excluded folders</div><div><textarea id="s_excl" rows="5">'+esc(r.exclude_paths.join('\n'))+'</textarea></div>'+
+   '<div class="h">Exclusions</div>'+
+   '<div style="grid-column:1/-1"><div class="muted small" style="margin-bottom:8px">Folders, drives, files or file types nAV leaves alone - for big trusted folders (games, virtual machines, build output) or a drive that slows scans down. Every exclusion is a place malware could hide, so keep them narrow. A folder you scan yourself (right-click → Scan with nAV) is still scanned.</div>'+
+   '<div id="exclList"><div class="muted small">Loading…</div></div>'+
+   '<div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px"><input type="text" id="exVal" placeholder="D:\\Games   or   E:   or   .iso   or   *\\build\\*" style="flex:1;min-width:260px"><button class="ghost" data-act="ex-pick" data-k="folder" type="button">Folder / drive…</button><button class="ghost" data-act="ex-pick" data-k="file" type="button">File…</button></div>'+
+   '<div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px"><select id="exScope">'+[['all','From scans and real-time'],['scan','From scans only'],['watch','From real-time only']].map(([v,l])=>'<option value="'+v+'">'+l+'</option>').join('')+'</select><input type="text" id="exNote" placeholder="Why (optional)" style="flex:1;min-width:180px"><button class="primary" data-act="ex-add" type="button">Add exclusion</button></div>'+
+   '<details class="more" data-k="exbuiltin" style="margin-top:12px"><summary>Built-in exclusions ('+r.exclude_paths.length+' folders: nAV\'s own data, browser caches, Windows search…)</summary><div style="margin-top:8px"><div class="muted small" style="margin-bottom:6px">Skipped by real-time watching and by scans. Changes here are saved with the Save button.</div><textarea id="s_excl" rows="6">'+esc(r.exclude_paths.join('\n'))+'</textarea><div class="muted small" style="margin-top:6px">Folders with these names are skipped everywhere: '+esc((r.exclude_dir_names||[]).join(', '))+'</div></div></details></div>'+
    '<div class="h">When a threat is found</div>'+
    '<div>Signature / YARA match</div><div>'+chk('s_aq',a.auto_quarantine,'Quarantine automatically')+' &nbsp; '+chk('s_kill',a.kill_process,'Kill processes running it')+'</div>'+
    '<div>Heuristic alerts</div><div class="row"><span class="muted small">Auto-quarantine when score ≥</span><input type="number" id="s_hq" value="'+a.quarantine_heuristic_min_score+'" style="width:80px"><span class="muted small">(0 = never, just alert)</span></div>'+
@@ -1161,6 +1172,12 @@ async function extAct(a,b){
   else if(a==='ch-off'){if(!confirm('Turn this off?\n\n'+b.dataset.n+'\n\nNothing is deleted; you can turn it back on from this page.'))return;done(await modAct('changes','disable',{kind:b.dataset.k,key:b.dataset.key}),'Turned off')}
   else if(a==='ch-on'){done(await modAct('changes','enable',{id:b.dataset.id}),'Turned back on')}
   else if(a==='ch-all'){CHALL=!CHALL;loadModules(true)}
+  else if(a==='ex-add'){const value=$('#exVal').value.trim();if(!value){toast('Type a folder, drive, .type or pattern - or click Folder / drive…');return}
+    const body={action:'add',value,scope:$('#exScope').value,note:$('#exNote').value.trim()};let r=await api('/api/exclusions',body);
+    if(r.confirm){if(!confirm(r.confirm+'\n\nExclude it anyway?'))return;r=await api('/api/exclusions',Object.assign(body,{force:true}))}
+    if(r.ok){toast('✓ Excluded: '+r.item.value);$('#exVal').value='';$('#exNote').value='';loadExcl()}else toast('⚠ '+(r.error||'Not added'))}
+  else if(a==='ex-del'){if(!confirm('Remove this exclusion?\n\n'+b.dataset.n+'\n\nnAV will scan and watch it again.'))return;const r=await api('/api/exclusions',{action:'remove',id:b.dataset.id});if(r.ok){toast('✓ Exclusion removed');loadExcl()}else toast('⚠ '+(r.error||'Not removed'))}
+  else if(a==='ex-pick'){toast('A Windows dialog opened - it may be behind this window');const r=await api('/api/exclusions',{action:'pick',kind:b.dataset.k});if(r.path){$('#exVal').value=r.path;$('#exVal').focus()}}
   else if(a==='vt-key'){const o=$('#vtOut'),key=$('#s_vt').value.trim();o.textContent=key?'Checking the key with VirusTotal…':'Saving…';const r=await api('/api/vtkey',{key});o.innerHTML=r.ok?'<span class="s-good">✓ '+(key?'Key valid and saved':'Reputation lookups are off')+'</span>':'<span class="s-critical">⚠ '+esc(r.error)+'</span>';if(r.ok){CFG.reputation={virustotal_key:key}}}
   else if(a==='vt-check'){toast('Asking VirusTotal…');const r=await api('/api/reputation',b.dataset.sha?{sha256:b.dataset.sha}:{path:b.dataset.path});const s=document.createElement('div');s.className='small';s.innerHTML=r.error?'<span class="s-critical">'+esc(r.error)+'</span>':vtText(r)+(r.status==='known'?' <a href="https://www.virustotal.com/gui/file/'+esc(r.sha256)+'" target="_blank" rel="noopener">Details ↗</a>':'');b.parentNode.querySelectorAll('.vtres').forEach(x=>x.remove());s.classList.add('vtres');b.parentNode.appendChild(s)}
   else if(a==='soc-run'){const r=await modAct('soc','run',{mode:b.dataset.mode});if(!r.error)toast(r.nothing?'No new alerts to investigate':'✓ Investigation queued');setTimeout(()=>loadModules(true),900)}

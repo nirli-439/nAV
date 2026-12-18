@@ -14,6 +14,7 @@ import psutil
 
 import actions
 import config
+import exclusions
 import fpdb
 import reputation
 import store
@@ -86,7 +87,8 @@ def protection_status(agent, a):
             "recent_scans": [dict(x, started=t(x["started"]), finished=t(x["finished"])) for x in store.scans(5)],
             "quarantine": [{k: e.get(k) for k in ("original_path", "malware_name", "sha256")}
                            for e in actions.quarantine_list()[:30]],
-            "user_disabled_rules": config.load().get("exclusions", {}).get("disabled_rules", [])}
+            "user_disabled_rules": config.load().get("exclusions", {}).get("disabled_rules", []),
+            "user_exclusions": [{k: i.get(k) for k in ("type", "value", "scope", "note")} for i in exclusions.items()]}
 
 
 def events(agent, a):

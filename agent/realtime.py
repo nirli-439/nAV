@@ -16,6 +16,7 @@ import win32file
 
 import actions
 import config
+import exclusions
 import store
 
 log = logging.getLogger("realtime")
@@ -168,14 +169,15 @@ class RealTime:
         w.start()
 
     # ---- pipeline
-    def excluded(self, path):
+    def excluded(self, path, where="watch"):
+        """where: "watch" (file writes, program starts) or "scan" (scan jobs) - your exclusions can differ per use."""
         n = os.path.normcase(path)
         if n.startswith(self.excl):
             return True
         parts = {p.lower() for p in n.split(os.sep)}
         if parts & self.excl_names:
             return True
-        return os.path.splitext(n)[1] in SKIP_EXT or actions.path_excluded(path)
+        return os.path.splitext(n)[1] in SKIP_EXT or actions.path_excluded(path) or exclusions.excluded(path, where)
 
     def on_event(self, path):
         self.stats["events"] += 1

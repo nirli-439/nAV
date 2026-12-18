@@ -83,6 +83,7 @@ DEFAULTS = {
     "trusted_signers": ["Microsoft Corporation", "Microsoft Windows", "Python Software Foundation"],
     # apply to every scanner (real-time, process monitor, driver, scheduled/manual scans)
     "exclusions": {
+        "items": [],                      # yours, from Settings → Exclusions: {id, type, value, scope: all|scan|watch}
         "trusted_paths": [],              # folders whose files are always trusted (your own apps)
         "skip_patterns": [                # never scanned (wildcards, matched on the full path)
             "*\\PSReadLine\\*_history.txt",   # PowerShell command history: plain text, changes constantly

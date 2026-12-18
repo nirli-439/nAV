@@ -13,6 +13,7 @@ from ctypes import wintypes
 
 import actions
 import config
+import exclusions
 
 log = logging.getLogger("driver")
 PORT_NAME = "\\nAVFltPort"
@@ -98,7 +99,7 @@ class DriverClient:
         if not path:
             return ALLOW
         n = os.path.normcase(path)
-        if n.startswith(SKIP_PREFIXES) or not self.rt.active or actions.path_excluded(path):
+        if n.startswith(SKIP_PREFIXES) or not self.rt.active or actions.path_excluded(path) or exclusions.excluded(path, "watch"):
             return ALLOW
         try:
             st = os.stat(path)

@@ -33,17 +33,21 @@ class ScanJob:
         self.lock = threading.Lock()
 
     def files(self):
-        rt_excl = self.rt.excluded
+        excl = lambda p: self.rt.excluded(p, "scan")       # noqa: E731
         for root in self.paths:
             if os.path.isfile(root):
-                yield root
+                yield root                                  # a file you picked yourself is always scanned
                 continue
+            # a folder you asked to scan yourself is scanned even if it is excluded; quick, full and USB scans skip it
+            check = excl if self.kind in ("quick", "full", "usb") or not excl(os.path.join(root, "x")) else (lambda p: False)
             for dp, dn, fn in os.walk(root):
                 if self.cancel:
                     return
-                dn[:] = [d for d in dn if not rt_excl(os.path.join(dp, d) + os.sep + "x")]
+                dn[:] = [d for d in dn if not check(os.path.join(dp, d) + os.sep + "x")]
                 for f in fn:
-                    yield os.path.join(dp, f)
+                    p = os.path.join(dp, f)
+                    if not check(p):
+                        yield p
 
     def count(self):
         n = 0

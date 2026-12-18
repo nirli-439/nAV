@@ -107,6 +107,9 @@ def make_handler(agent):
                 self.js(out)
             elif path == "/api/allowlist":
                 self.js(store.allowlist())
+            elif path == "/api/exclusions":
+                import exclusions
+                self.js(exclusions.listing())
             elif path == "/api/config":
                 self.js(config.load())
             elif path == "/api/counters":
@@ -260,6 +263,25 @@ def make_handler(agent):
                     self.js(dict(saved, _ok=not bad, _unsaved=bad))
                 elif path == "/api/mbkey":
                     self.js(check_mb_key(agent, (b.get("key") or "").strip()))
+                elif path == "/api/exclusions":             # {action: add|remove|pick, value, scope, note, force, id, kind}
+                    import exclusions
+                    a = b.get("action")
+                    try:
+                        if a == "add":
+                            r = exclusions.add(b.get("value", ""), b.get("scope", "all"), b.get("note", ""), bool(b.get("force")))
+                        elif a == "remove":
+                            r = exclusions.remove(b.get("id", ""))
+                        elif a == "pick":
+                            r = {"ok": True, "path": exclusions.pick(b.get("kind", "folder"))}
+                        else:
+                            raise ValueError("unknown action")
+                    except ValueError as e:
+                        r = {"ok": False, "error": str(e)}
+                    if r.get("ok") and a in ("add", "remove"):
+                        agent.rt.recent.clear()
+                        if agent.driver:
+                            agent.driver.cache.clear()
+                    self.js(r)
                 elif path == "/api/vtkey":
                     import reputation
                     reputation.set_key(b.get("key"))

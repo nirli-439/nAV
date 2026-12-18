@@ -19,6 +19,7 @@
 
 - 🛡 **Real-time protection** - checks files and programs the moment they appear or start, and stops known malware before it can run.
 - 🕵 **SOC Analyst** - Claude investigates alerts, hunts for what scanners miss, writes a daily brief and prepares fixes you apply with one click. Optional; uses Claude Code and your own Claude login.
+- 🚫 **Exclusions** - leave folders, drives, files, file types or patterns out of scans, real-time watching, or both (Settings → Exclusions). The riskiest ones (the Windows drive, your user folder) are refused, and an exclusion that appears without going through nAV raises an alert.
 - 🪟 **Windows Security** - checks what Windows Security Center would show (firewall, updates, UAC, Secure Boot, memory integrity, BitLocker, SmartScreen and more), scores the PC against Baseline, Hardened or Strict profiles, and alerts when something gets worse. Windows only lets Microsoft-approved vendors register there, so nAV shows its own view.
 - 🧾 **Change Tracker** - tells you when a new task, service, driver, startup item, administrator or open firewall rule appears, even if it happened while nAV was off.
 - 🔎 **File reputation** - asks 70+ antivirus engines (VirusTotal) about unknown files. Optional, with your own free key; only the file's fingerprint is sent.
