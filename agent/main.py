@@ -90,7 +90,8 @@ class Agent:
         self.port = cfg["web"]["port"]
         self.admin = is_admin()
         self.rt_pool = pool.WorkerPool("rt", 2, self.worker_init)
-        self.scan_pool = pool.WorkerPool("scan", max(2, min(4, (os.cpu_count() or 4) // 2)), self.worker_init)
+        self.scan_pool = pool.WorkerPool("scan", max(2, min(4, (os.cpu_count() or 4) // 2)), self.worker_init,
+                                         idle_timeout=90)     # scans are occasional: free ~1 GB between them
         self.rt = realtime.RealTime(self.rt_pool)
         self.jobs = jobs.Jobs(self.scan_pool, self.rt, self.reload_engine)
         self.appupdate = appupdate.AppUpdater()

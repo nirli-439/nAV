@@ -30,6 +30,8 @@ class Worker:
         self.proc = None
         self.conn = None
         self.gen = -1
+        self.lock = threading.Lock()       # held while scanning; the idle reaper only takes free workers
+        self.last = 0.0
 
     def start(self):
         self.gen = self.pool.gen
@@ -90,9 +92,13 @@ class Worker:
 
 
 class WorkerPool:
-    def __init__(self, name, size, init_provider):
+    def __init__(self, name, size, init_provider, idle_timeout=None):
+        """idle_timeout: seconds a started worker may sit unused before it exits (None = keep warm).
+        Each worker holds its own copy of the engine + signatures (~150-230 MB), so pools that only
+        run occasionally (scheduled / manual scans) should not keep theirs around."""
         self.name = name
         self.size = size
+        self.idle_timeout = idle_timeout
         self.init_provider = init_provider      # () -> dict for the worker init json
         self.gen = 0
         self.authkey = os.urandom(32)
@@ -105,6 +111,23 @@ class WorkerPool:
         self.workers = [Worker(self) for _ in range(size)]
         for w in self.workers:
             self.idle.put(w)
+        if idle_timeout:
+            threading.Thread(target=self._reaper, daemon=True, name="pool-reap:" + name).start()
+
+    def _reaper(self):
+        while True:
+            time.sleep(max(5, min(30, self.idle_timeout / 2)))
+            for w in self.workers:
+                if w.conn is None or time.time() - w.last < self.idle_timeout:
+                    continue
+                if not w.lock.acquire(blocking=False):
+                    continue                  # scanning right now
+                try:
+                    if w.conn is not None and time.time() - w.last >= self.idle_timeout:
+                        log.info("worker %s idle for %ds - stopping it to free memory", self.name, time.time() - w.last)
+                        w.stop()
+                finally:
+                    w.lock.release()
 
     def accept(self, timeout):
         # Listener.accept() has no timeout; run it in a helper thread.
@@ -127,6 +150,7 @@ class WorkerPool:
 
     def scan(self, path, opts=None, timeout=90):
         w = self.idle.get()
+        w.lock.acquire()
         try:
             return w.scan(path, opts or {}, timeout)
         except Exception as e:
@@ -134,6 +158,8 @@ class WorkerPool:
             w.stop()
             return {"ok": False, "error": str(e)}
         finally:
+            w.last = time.time()
+            w.lock.release()
             self.idle.put(w)
 
     def shutdown(self):

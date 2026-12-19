@@ -5,6 +5,7 @@ import os
 import re
 import shlex
 import threading
+import time
 
 import psutil
 
@@ -36,8 +37,14 @@ class ProcMon(threading.Thread):
         self.hooks = []          # fn(info) -> True if it killed/blocked the process
         self.me = os.getpid()
 
+    # NextEvent(timeout) in a single-threaded apartment spins in COM's modal wait loop: measured at
+    # ~65% of a core with nothing happening. MTA avoids that; if the wait still burns CPU anyway,
+    # fall back to diffing the process list (one EnumProcesses call per tick).
+    BUSY_LIMIT = 0.15          # share of one core the WMI wait may use before we give up on it
+    POLL_SECONDS = 0.5
+
     def run(self):
-        pythoncom.CoInitialize()
+        pythoncom.CoInitializeEx(pythoncom.COINIT_MULTITHREADED)
         wmi = win32com.client.GetObject(r"winmgmts:{impersonationLevel=impersonate}!\\.\root\cimv2")
         try:
             watcher = wmi.ExecNotificationQuery("SELECT * FROM Win32_ProcessStartTrace")
@@ -47,7 +54,16 @@ class ProcMon(threading.Thread):
                 "SELECT * FROM __InstanceCreationEvent WITHIN 1 WHERE TargetInstance ISA 'Win32_Process'")
             mode = "poll"
         log.info("process monitor running (%s)", mode)
+        w0, c0 = time.monotonic(), time.thread_time()
         while self.running:
+            now = time.monotonic()
+            if now - w0 >= 60:
+                busy = (time.thread_time() - c0) / (now - w0)
+                if busy > self.BUSY_LIMIT:
+                    log.warning("process monitor: WMI wait uses %.0f%% of a core - switching to process-list polling",
+                                busy * 100)
+                    return self._poll_loop(wmi)
+                w0, c0 = now, time.thread_time()
             try:
                 ev = watcher.NextEvent(1000)
             except Exception:
@@ -66,6 +82,27 @@ class ProcMon(threading.Thread):
                 self.dispatch(pid, ppid, name, cmd, wmi)
             except Exception:
                 log.exception("procmon event")
+
+    def _poll_loop(self, wmi):
+        self.mode = "poll-pids"
+        known = set(psutil.pids())
+        while self.running:
+            time.sleep(self.POLL_SECONDS)
+            try:
+                cur = set(psutil.pids())
+            except Exception:
+                continue
+            for pid in sorted(cur - known):
+                try:
+                    p = psutil.Process(pid)
+                    ppid, name = p.ppid(), p.name()
+                except (psutil.Error, OSError):
+                    continue          # already gone
+                try:
+                    self.dispatch(pid, ppid, name, None, wmi)
+                except Exception:
+                    log.exception("procmon event")
+            known = cur
 
     def dispatch(self, pid, ppid, name, cmd, wmi):
         if ppid == self.me:
