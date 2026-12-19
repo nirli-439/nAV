@@ -219,6 +219,20 @@ button.working:after{content:"";display:inline-block;width:11px;height:11px;marg
 #netBar{position:fixed;top:0;left:0;right:0;height:2px;z-index:50;background:linear-gradient(90deg,transparent,var(--series-1),transparent);background-size:40% 100%;background-repeat:no-repeat;animation:netbar 1s linear infinite;opacity:0;transition:opacity .2s}
 #netBar.on{opacity:1}
 @keyframes netbar{from{background-position:-40% 0}to{background-position:140% 0}}
+section[data-page=overview] .tiles{grid-template-columns:repeat(auto-fit,minmax(136px,1fr));gap:12px}
+.flowwrap{padding:10px}svg.flow{width:100%;height:auto;display:block}
+svg.flow .colh{fill:var(--text-secondary);font:600 11px var(--font);letter-spacing:.8px;text-transform:uppercase}
+svg.flow .colbg{fill:rgba(255,255,255,.018);stroke:var(--border);stroke-dasharray:3 5}
+svg.flow .fn{cursor:pointer}svg.flow .fn rect{fill:var(--surface-2);stroke:var(--border);stroke-width:1.3;transition:fill .2s,stroke .3s}
+svg.flow .fn:hover rect{fill:#2c2c2c}svg.flow .fn.on rect{stroke:rgba(83,197,86,.6)}svg.flow .fn.win rect{stroke:rgba(51,140,237,.55)}
+svg.flow .fn.off{opacity:.42}svg.flow .fn.err rect{stroke:var(--critical)}svg.flow .fn.core rect{stroke:var(--series-1);stroke-width:2}
+svg.flow .fn .l{fill:var(--text-primary);font:600 13px var(--font)}svg.flow .fn .s{fill:var(--text-secondary);font:11px var(--font)}
+svg.flow .fn .dot{fill:var(--axis)}svg.flow .fn.on .dot{fill:var(--good)}svg.flow .fn.err .dot{fill:var(--critical)}svg.flow .fn.win .dot{fill:var(--series-1)}
+svg.flow .fe{fill:none;stroke:#2e2e2e;stroke-width:1.4;transition:stroke .4s}svg.flow .fe.l1{stroke:#34465a}svg.flow .fe.l2,svg.flow .fe.l3{stroke:rgba(51,140,237,.6)}
+svg.flow .fe.red.l2,svg.flow .fe.red.l3{stroke:rgba(241,138,89,.7)}svg.flow .fe.back{stroke-dasharray:6 6}svg.flow .fe.back.l1,svg.flow .fe.back.l2{stroke:rgba(83,197,86,.45)}
+svg.flow .fp{fill:#5aa7f5}svg.flow .fp.red{fill:var(--serious)}svg.flow .fp.grn{fill:var(--good-text)}
+svg.flow .fn.flash rect{animation:fflash 1.6s ease-out}@keyframes fflash{0%{fill:rgba(220,60,61,.55)}100%{fill:var(--surface-2)}}
+.flowleg{display:flex;gap:14px}.flowleg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px}.fl-b{background:#5aa7f5}.fl-r{background:var(--serious)}.fl-g{background:var(--good-text)}
 @media (prefers-reduced-motion:reduce){*,*:before{animation:none!important;transition:none!important}}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:grid;place-items:center;z-index:40;animation:toastIn .18s ease}
 .mbox{width:min(560px,92vw);background:var(--surface-1);border:1px solid var(--border);border-radius:14px;padding:20px 22px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
@@ -301,6 +315,8 @@ tr.wsopt td{opacity:.6}
     <button data-tab="scan"><span class="ni">🔍</span>Scan</button>
     <button data-tab="quarantine"><span class="ni">🗄</span>Quarantine<span class="badge hidden" id="qBadge"></span></button>
     <button data-tab="events"><span class="ni">📋</span>Events</button>
+    <button data-tab="coverage"><span class="ni">📂</span>Watched &amp; Excluded</button>
+    <button data-tab="flow"><span class="ni">🗺</span>Flow map</button>
     <div class="navh">Protection</div>
     <button data-tab="protection"><span class="ni">🛡</span>All protection</button>
     <div id="navMods"></div>
@@ -327,6 +343,8 @@ tr.wsopt td{opacity:.6}
     <div class="card tile go" data-go="settings"><div class="label">Signatures</div><div class="value" id="tSig">—</div><div class="foot" id="tSigFoot"></div></div>
     <div class="card tile go" data-go="events"><div class="label">Threats blocked today</div><div class="value" id="tThr">—</div><div class="foot" id="tThrFoot"></div></div>
     <div class="card tile" data-mod-go="winsec" style="cursor:pointer" title="Windows security settings vs. your chosen profile"><div class="label">Security posture</div><div class="value" id="tPos">—</div><div class="foot" id="tPosFoot"></div></div>
+    <div class="card tile go" data-go="coverage"><div class="label">Watched</div><div class="value" id="tWatch">—</div><div class="foot" id="tWatchFoot"></div></div>
+    <div class="card tile go" data-go="coverage"><div class="label">Exclusions</div><div class="value" id="tExcl">—</div><div class="foot" id="tExclFoot"></div></div>
     <div class="card tile go" data-go="protection"><div class="label">Modules active</div><div class="value" id="tMods">—</div><div class="foot" id="tModsFoot"></div></div>
   </div>
   <div class="ovrow">
@@ -430,6 +448,37 @@ tr.wsopt td{opacity:.6}
   </div>
 </section>
 
+<!-- ============ WATCHED & EXCLUDED ============ -->
+<section data-page="coverage" class="hidden" style="display:grid;gap:18px">
+  <div class="tiles" id="covTiles"></div>
+  <div class="card">
+    <h2>Watched folders</h2>
+    <div class="muted small" style="margin-bottom:8px">Real-time protection checks every file written in these folders the moment it lands. Programs are checked when they start wherever they are, and quick and full scans cover the rest.</div>
+    <div id="watchList"><div class="muted small">Loading…</div></div>
+    <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px"><input type="text" id="wVal" placeholder="D:\Work" style="flex:1;min-width:260px"><button class="ghost" data-act="ex-wpick" type="button">Folder / drive…</button><button class="primary" data-act="ex-wadd" type="button">Watch this folder</button></div>
+    <div class="muted small" style="margin-top:8px" id="usbLine"></div>
+  </div>
+  <div class="card">
+    <h2>Exclusions</h2>
+    <div class="muted small" style="margin-bottom:8px">Folders, drives, files or file types nAV leaves alone - for big trusted folders (games, virtual machines, build output) or a drive that slows scans down. Every exclusion is a place malware could hide, so keep them narrow. A folder you scan yourself (right-click → Scan with nAV) is still scanned.</div>
+    <div id="exclList"><div class="muted small">Loading…</div></div>
+    <div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px"><input type="text" id="exVal" placeholder="D:\Games   or   E:   or   .vhdx   or   *\build\*" style="flex:1;min-width:260px"><button class="ghost" data-act="ex-pick" data-k="folder" type="button">Folder / drive…</button><button class="ghost" data-act="ex-pick" data-k="file" type="button">File…</button></div>
+    <div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px"><select id="exScope"><option value="all">From scans and real-time</option><option value="scan">From scans only</option><option value="watch">From real-time only</option></select><input type="text" id="exNote" placeholder="Why (optional)" style="flex:1;min-width:180px"><button class="primary" data-act="ex-add" type="button">Add exclusion</button></div>
+  </div>
+  <div class="card">
+    <h2>Built-in exclusions</h2>
+    <div class="muted small" style="margin-bottom:8px">nAV's own data, browser caches and Windows search: they change all the time and only slow nAV down. Skipped by real-time watching and by scans.</div>
+    <textarea id="s_excl" rows="7"></textarea>
+    <div class="row" style="margin-top:8px"><button class="ghost" data-act="ex-builtin" type="button">Save built-in list</button><span class="muted small" id="dirNames"></span></div>
+  </div>
+</section>
+
+<!-- ============ FLOW MAP ============ -->
+<section data-page="flow" class="hidden" style="display:grid;gap:14px">
+  <div class="card" style="padding:14px 16px"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:10px"><div class="small muted">How nAV sits between Windows, your folders and the internet. Dots flow along a line while that part is working - faster means busier. Grey means off. Click a box to open it.</div><div class="flowleg small"><span><i class="fl-b"></i>activity</span><span><i class="fl-r"></i>blocked / quarantined</span><span><i class="fl-g"></i>fixes you approve</span></div></div></div>
+  <div class="card flowwrap"><svg class="flow" id="flowSvg" viewBox="0 0 1240 800" preserveAspectRatio="xMidYMin meet"></svg></div>
+</section>
+
 <!-- ============ SETTINGS ============ -->
 <section data-page="settings" class="hidden" style="display:grid;gap:18px">
   <div class="card">
@@ -492,7 +541,7 @@ $('#nav').onclick=e=>{const b=e.target.closest('button');if(!b)return;$('#appcol
   $$('.protHead').forEach(c=>c.classList.toggle('hidden',!!MODPAGE));
   $$('[data-page]').forEach(p=>{p.classList.toggle('hidden',p.dataset.page!==TAB);if(p.dataset.page===TAB){p.classList.remove('enter');void p.offsetWidth;p.classList.add('enter');clearTimeout(p._en);p._en=setTimeout(()=>p.classList.remove('enter'),900)}});if(TAB==='protection'){$('#modGrid').innerHTML='';DIRTY={};loadModules(true)}else refreshTab()};
 const goMod=id=>$('#nav [data-m="'+id+'"]').click();
-function refreshTab(){({overview:loadOverview,protection:loadModules,scan:loadScans,quarantine:loadQuarantine,events:loadEvents,settings:loadSettings})[TAB]()}
+function refreshTab(){({overview:loadOverview,protection:loadModules,scan:loadScans,quarantine:loadQuarantine,events:loadEvents,settings:loadSettings,coverage:loadCoverage,flow:renderFlow})[TAB]()}
 
 /* ---------- state (every 2s) ---------- */
 async function loadState(){
@@ -514,6 +563,8 @@ async function loadState(){
   if(S.posture&&S.posture.bad) b+='<div class="banner warn" data-mod-go="winsec" style="cursor:pointer"><svg class="s-warning"><use href="#i-warn"/></svg><div><b>'+S.posture.bad+' serious security setting'+(S.posture.bad>1?'s':'')+' off for your '+esc(S.posture.profile)+' profile.</b> Open Windows Security to see what to fix →</div></div>';
   $('#banners').innerHTML=b;
   if(TAB==='overview') renderOverviewState();
+  if(TAB==='coverage') renderCoverage();
+  if(TAB==='flow') updateFlow();
   if(TAB==='protection'&&LVL&&S.level!==LVL.current) renderLevels();
   // a manual scan started outside this window (right-click > Scan with nAV): show it
   const sc=S.scan;if(sc&&sc.state==='running'&&sc.kind==='manual'&&loadState.seen!==undefined&&sc.id!==loadState.seen&&TAB!=='scan')$('#nav [data-tab=scan]').click();
@@ -559,6 +610,11 @@ function renderOverviewState(){
   const on=ms.filter(([,v])=>v.running&&!v.error).length, bad=ms.filter(([,v])=>v.error&&v.enabled).length, off=ms.length-on;
   $('#tMods').innerHTML=on+'<span class="muted" style="font-size:16px;font-weight:500"> / '+ms.length+'</span>';
   $('#tModsFoot').textContent=bad?bad+' need'+(bad>1?'':'s')+' attention':off?off+' turned off':'Everything is on';
+  {const c=S.coverage||{},rt=S.realtime,wn=(rt.watching||[]).length,fl=(rt.watch_failed||[]).length,dv=(rt.drives||[]).length;
+   $('#tWatch').innerHTML=rt.enabled?'<span class="'+(fl?'s-warning':'')+'">'+wn+'</span><span class="muted" style="font-size:16px;font-weight:500"> folder'+(wn===1?'':'s')+'</span>':'<span class="s-critical">Off</span>';
+   $('#tWatchFoot').textContent=!rt.enabled?'Real-time protection is off':fl?fl+' not watched - open to see why':(dv?dv+' USB drive'+(dv>1?'s':'')+' too · ':'')+'checked as files are written';
+   $('#tExcl').innerHTML=fmt(c.excluded||0)+'<span class="muted" style="font-size:16px;font-weight:500"> yours</span>';
+   $('#tExclFoot').textContent=c.excluded?(c.excluded_scan||0)+' from scans · '+(c.excluded_watch||0)+' from real-time':'+ '+(c.builtin||0)+' built-in (nAV data, caches)'}
   $('#ovModTxt').innerHTML='<b style="color:var(--text-primary)">'+on+' of '+ms.length+'</b> active';
   $('#ovModBar').style.width=(ms.length?Math.round(100*on/ms.length):0)+'%';
   $('#ovMods').innerHTML=ms.map(([k,v])=>'<button class="omod '+mst(v)+'" data-mod-go="'+esc(k)+'" title="'+esc((MN[k]||k)+': '+(v.error?'error: '+v.error:v.running?'on':v.enabled?'starting':'off'))+'"><span class="e">'+(MODICON[k]||'•')+'</span><span class="n">'+esc(MN[k]||k)+'</span><i></i></button>').join('');
@@ -692,13 +748,106 @@ function renderAppUpdate(u){
 $('#auCheck').onclick=async()=>{$('#auCheck').disabled=true;$('#auCheck').textContent='Checking…';const u=await api('/api/app/update',{action:'check'});$('#auCheck').textContent='Check for updates';renderAppUpdate(u);toast(u.error?u.error:u.newer?'nAV '+u.latest+' is available':'nAV is up to date')};
 $('#auInstall').onclick=async()=>{if(!confirm('Install the nAV update now? Protection restarts for about a minute.'))return;await api('/api/app/update',{action:'install'});setTimeout(async()=>renderAppUpdate(await api('/api/app/update')),500)};
 $('#auMode').onchange=async e=>{await api('/api/config',{app_update:{mode:e.target.value}});toast('✓ Saved')};
+/* ---------- watched & excluded ---------- */
+let COV=null;
+async function loadCoverage(){try{const [cfg,ex]=await Promise.all([api('/api/config'),api('/api/exclusions')]);COV=cfg;EXCL=ex}catch(e){EXCL={error:'agent not reachable'}}renderCoverage();renderExcl()}
+async function saveWatch(list){const r=await api('/api/config',{realtime:{watch_paths:list}});if(r.error||r._ok===false){toast('⚠ Not saved');return false}
+  COV=r;toast('✓ Saved - real-time protection restarts with it');renderCoverage();setTimeout(()=>{loadState();setTimeout(renderCoverage,600)},2500);return true}
+function renderCoverage(){if(!COV||!S||!$('#watchList'))return;const r=COV.realtime||{},rt=S.realtime,c=S.coverage||{};
+  const nrm=p=>String(p).replace(/[\\/]+$/,'').toLowerCase(),al=new Set((rt.watching||[]).map(nrm)),bad=new Set((rt.watch_failed||[]).map(nrm));
+  const st=p=>!rt.enabled?'<span class="muted">Real-time protection is off</span>':al.has(nrm(p))?'<span class="s-good">● Watching</span>':bad.has(nrm(p))?'<span class="s-warning">⚠ Watcher stopped</span>':'<span class="s-warning">⚠ Not watched - folder missing or no access</span>';
+  const wp=r.watch_paths||[];
+  $('#watchList').innerHTML=wp.length?'<table><tr><th>Folder</th><th>Status</th><th></th></tr>'+wp.map(p=>'<tr><td class="mono" style="overflow-wrap:anywhere">'+esc(p)+'</td><td class="small">'+st(p)+'</td><td style="text-align:right"><button class="link" data-act="ex-wdel" data-p="'+esc(p)+'" type="button">Stop watching</button></td></tr>').join('')+'</table>':'<div class="empty" style="padding:12px">No folders are watched - only program starts and scans protect this PC.</div>';
+  const dv=rt.drives||[];$('#usbLine').innerHTML=(r.watch_removable?'USB drives are watched and scanned when plugged in'+(dv.length?' - now: <span class="mono">'+esc(dv.join(', '))+'</span>':' - none plugged in'):'USB drives are <b>not</b> watched')+' · change it in Settings.';
+  const ta=$('#s_excl');if(ta&&document.activeElement!==ta&&!ta.dataset.dirty){ta.value=(r.exclude_paths||[]).join('\n');ta.oninput=()=>ta.dataset.dirty='1'}
+  $('#dirNames').textContent='Folders named '+(r.exclude_dir_names||[]).join(', ')+' are skipped everywhere.';
+  const wn=(rt.watching||[]).length;
+  $('#covTiles').innerHTML=[['Watched folders',rt.enabled?wn+' / '+wp.length:'Off',rt.enabled?(wp.length-wn?(wp.length-wn)+' not watched':'all watched'):'real-time protection is off',rt.enabled&&wp.length===wn?'s-good':'s-warning'],
+    ['USB drives',dv.length,r.watch_removable?'watched when plugged in':'not watched',''],
+    ['Excluded from scans',c.excluded_scan||0,'yours','' ],['Excluded from real-time',c.excluded_watch||0,'yours',''],['Built-in exclusions',c.builtin||0,'nAV data, browser caches','']]
+    .map(([l,v,f,cl])=>'<div class="card tile"><div class="label">'+l+'</div><div class="value"><span class="'+cl+'">'+v+'</span></div><div class="foot">'+esc(f)+'</div></div>').join('')}
+
+/* ---------- flow map ---------- */
+const FX={A:20,B:350,C:680,D:1010},FW=210,FH=52;
+const FN=[
+ ['files','A',62,'Files & folders','win',null,'Every file written on this PC'],['usb','A',140,'USB drives','win',null,'Removable drives'],
+ ['procs','A',232,'Programs starting','win',null,'Every program and script that starts'],['reg','A',322,'Registry & startup','win',null,'Run keys, file associations, security settings'],
+ ['sys','A',402,'Tasks, services, drivers','win',null,'What starts by itself'],['net','A',496,'Network & websites','win',null,'DNS lookups, browsers, connections'],
+ ['winset','A',582,'Windows settings','win',null,'Firewall, updates, UAC, Secure Boot…'],['ai','A',662,'AI tools','win',null,'Claude Code, Cursor, MCP servers, skills'],
+ ['feeds','A',748,'Signature feeds','win',null,'VirusShare, MalwareBazaar, YARA Forge (internet)'],
+ ['excl','B',62,'Exclusions filter','',null,'Your exclusions and the built-in list','coverage'],['rt','B',140,'Real-time watcher','','realtime','Watches folders and USB drives'],
+ ['drv','B',218,'Kernel driver','','drv','Stops known malware before it runs'],['proc','B',294,'Process monitor','','proc','Checks programs as they start'],
+ ['regd','B',370,'Registry Defender','','registry','Reverts hijacks and tampering'],['chg','B',440,'Change Tracker','','changes','New tasks, services, drivers, admins'],
+ ['web','B',514,'Web Protection','','web','Blocks dangerous domains'],['fw','B',584,'Firewall','','firewall','Keeps Windows Firewall on, alerts on new rules'],
+ ['ws','B',660,'Windows Security','','winsec','Checks Windows security settings'],['aid','B',736,'AI Defence','','ai','Risky AI skills and permissions'],
+ ['scans','C',62,'Scans','',null,'Quick daily, full weekly, USB, right-click','scan'],['engine','C',178,'Scan engine','core','malware','Signatures, YARA rules, heuristics, unpacker'],
+ ['rep','C',300,'Reputation','',null,'NSRL known-good, VirusTotal, trusted signers'],['exploit','C',394,'Exploit & ransomware rules','','exploit+','What documents and scripts may start; mass encryption'],
+ ['events','C',540,'Events','',null,'Everything nAV saw and did','events'],['soc','C',676,'SOC Analyst (Claude)','','soc','Investigates alerts, hunts, proposes fixes'],
+ ['quar','D',120,'Quarantine','',null,'Encrypted vault','quarantine'],['block','D',236,'Blocked & stopped','',null,'Programs killed, sites and connections blocked'],
+ ['alerts','D',396,'Alerts & tray','',null,'Pop-ups and the bell'],['fixes','D',560,'Fixes you approve','',null,'Only after you click']];
+const FE=[['files','excl','rt'],['usb','excl','usb'],['excl','rt','rt'],['excl','scans','scan'],['procs','drv','drv'],['procs','proc','proc'],['procs','exploit','exploit',0],['files','exploit','ransomware',0],
+ ['reg','regd','registry'],['reg','chg','changes'],['sys','chg','changes'],['net','web','web'],['net','fw','firewall'],['winset','ws','winsec'],['ai','aid','ai'],['feeds','engine','update'],
+ ['rt','engine','rt'],['drv','engine','drv'],['proc','engine','proc'],['scans','engine','scan'],['engine','rep','engine'],['engine','quar','threat',1],['engine','block','engine',1],['drv','block','drv',1],
+ ['web','block','web',1],['fw','block','firewall',1],['exploit','block','exploit',1],['engine','alerts','engine'],['regd','events','registry'],['chg','events','changes'],['ws','events','winsec'],['aid','events','ai'],
+ ['web','events','web'],['events','alerts','events'],['events','soc','soc'],['soc','fixes','soc'],['fixes','sys','fix',2],['fixes','reg','fix',2]];
+let FLOW={prev:null,lv:{},q:null,thr:null};
+function fnode(id){return FN.find(n=>n[0]===id)}
+function fpath(a,b){const A=fnode(a),B=fnode(b),ax=FX[A[1]],bx=FX[B[1]],ah=A[0]==='engine'?72:FH,bh=B[0]==='engine'?72:FH;
+  if(ax===bx){const x=ax+FW/2;return 'M'+x+','+(A[2]+ah)+' L'+x+','+B[2]}
+  const y1=A[2]+ah/2,y2=B[2]+bh/2;
+  if(bx<ax){const x1=ax,x2=bx+FW;return 'M'+x1+','+y1+' C'+(x1-140)+','+(y1+40)+' '+(x2+140)+','+(y2+40)+' '+x2+','+y2}
+  const x1=ax+FW,x2=bx,m=(x1+x2)/2;return 'M'+x1+','+y1+' C'+m+','+y1+' '+m+','+y2+' '+x2+','+y2}
+function renderFlow(){const svg=$('#flowSvg');if(!svg)return;FLOW.lv={};
+  const col=(k,t)=>'<rect class="colbg" x="'+(FX[k]-10)+'" y="18" width="'+(FW+20)+'" height="790" rx="14"/><text class="colh" x="'+(FX[k]+FW/2)+'" y="40" text-anchor="middle">'+t+'</text>';
+  let h=col('A','Windows & the internet')+col('B','nAV sensors')+col('C','Analysis')+col('D','Outcomes');
+  h+=FE.map((e,i)=>'<path id="fe'+i+'" class="fe'+(e[3]===1?' red':e[3]===2?' back':'')+'" d="'+fpath(e[0],e[1])+'"/>').join('');
+  h+='<g id="fparts"></g>';
+  h+=FN.map(n=>{const hh=n[0]==='engine'?72:FH;return '<g class="fn" id="fn-'+n[0]+'" data-id="'+n[0]+'" transform="translate('+FX[n[1]]+','+n[2]+')"><title>'+esc(n[3]+' - '+n[6])+'</title><rect width="'+FW+'" height="'+hh+'" rx="10"/><circle class="dot" cx="16" cy="18" r="4"/><text class="l" x="28" y="22">'+esc(n[3])+'</text><text class="s" x="16" y="'+(hh-14)+'" id="fs-'+n[0]+'"></text></g>'}).join('');
+  svg.innerHTML=h;
+  svg.onclick=e=>{const g=e.target.closest('.fn');if(!g)return;const n=fnode(g.dataset.id),m=n[5],go=n[7];
+    if(go)return route(go);if(m==='realtime'||m==='drv'||m==='proc'||m==='malware')return route('protection');if(m==='exploit+')return goMod('exploit');if(m&&OWNPAGE[m])return goMod(m)};
+  updateFlow()}
+function updateFlow(){if(!S||!$('#fn-files'))return;const rt=S.realtime,st=rt.stats||{},d=S.driver||{},M=S.modules||{},c=S.coverage||{},now=Date.now()/1000;
+  const p=FLOW.prev||{t:now-2,sc:st.scanned,ev:st.events,ps:rt.processes_seen,dr:d.requests},dt=Math.max(1,now-p.t);
+  const rate={rt:((st.scanned||0)-(p.sc||0)+((st.events||0)-(p.ev||0))/5)/dt,proc:((rt.processes_seen||0)-(p.ps||0))/dt,drv:((d.requests||0)-(p.dr||0))/dt};
+  FLOW.prev={t:now,sc:st.scanned,ev:st.events,ps:rt.processes_seen,dr:d.requests};
+  const mon=k=>!!(M[k]&&M[k].running&&!M[k].error),scanning=S.scan&&S.scan.state==='running',lvR=(on,r)=>!on?0:r>3?3:r>0.05?2:1;
+  const sig=((S.signatures||{}).status||{}).stats||{};
+  const on={realtime:rt.enabled&&rt.active,drv:!!d.connected,proc:!!rt.process_monitor,malware:true,'exploit+':mon('exploit')||mon('ransomware')};
+  const L={rt:lvR(on.realtime,rate.rt),usb:on.realtime&&c.watch_removable?((rt.drives||[]).length?2:1):0,scan:scanning?3:1,drv:lvR(on.drv,rate.drv),proc:lvR(on.proc,rate.proc),
+    update:S.update&&S.update.running?3:1,engine:Math.max(lvR(on.realtime,rate.rt),scanning?3:1),threat:1,events:1,fix:mon('soc')?1:0,
+    exploit:mon('exploit')?1:0,ransomware:mon('ransomware')?1:0};
+  for(const k of ['registry','changes','web','firewall','winsec','ai','soc'])L[k]=mon(k)?(k==='web'?2:1):0;
+  if(FLOW.q!==null&&S.quarantine_count>FLOW.q){$('#fn-quar').classList.remove('flash');void $('#fn-quar').offsetWidth;$('#fn-quar').classList.add('flash')}
+  const thr=(S.today||{}).threats||0;if(FLOW.thr!==null&&thr>FLOW.thr){$('#fn-block').classList.remove('flash');void $('#fn-block').offsetWidth;$('#fn-block').classList.add('flash')}
+  FLOW.q=S.quarantine_count;FLOW.thr=thr;
+  // nodes
+  FN.forEach(n=>{const g=$('#fn-'+n[0]);if(!g)return;const m=n[5];let cls='fn';
+    if(n[4]==='win')cls+=' win';else if(m){const ok=m in on?on[m]:mon(m);const err=M[m]&&M[m].error;cls+=err?' err':ok?' on':' off'}else cls+=' on';
+    if(n[4]==='core')cls+=' core';if(g.classList.contains('flash'))cls+=' flash';g.setAttribute('class',cls)});
+  const ps=S.posture,sub={files:(c.watch_paths||[]).length+' folders watched',usb:(rt.drives||[]).length?(rt.drives||[]).length+' plugged in':'none plugged in',procs:fmt(rt.processes_seen)+' seen',
+    reg:'Run keys, associations',sys:'tasks, services, drivers',net:'DNS, browsers',winset:ps?ps.score+'% of '+ps.profile:'firewall, updates, UAC',ai:'Claude Code, Cursor, MCP',
+    feeds:sig.total?fmt(sig.total)+' signatures':'internet',excl:(c.excluded||0)+' yours · '+(c.builtin||0)+' built-in',rt:on.realtime?fmt(st.scanned)+' files checked':'off',
+    drv:d.connected?fmt(d.requests)+' checked · '+fmt(d.blocked)+' blocked':'not connected',proc:on.proc?'on':'off',scans:scanning?'scanning now…':'quick daily · full weekly',
+    engine:(sig.total?fmt(sig.total):'?')+' sigs · YARA · heuristics',rep:'NSRL · VirusTotal · signers',exploit:(mon('exploit')?'exploit on':'exploit off')+' · '+(mon('ransomware')?'ransomware on':'ransomware off'),
+    events:thr+' threats today',soc:mon('soc')?'on duty':'off',quar:fmt(S.quarantine_count)+' files',block:thr+' today',alerts:fmt(S.notifications_unread)+' unread',fixes:'only after you click'};
+  for(const k in sub){const t=$('#fs-'+k);if(t)t.textContent=sub[k]}
+  for(const k of ['regd','chg','web','fw','ws','aid'])$('#fs-'+k).textContent=({regd:'registry',chg:'changes',web:'web',fw:'firewall',ws:'winsec',aid:'ai'})[k] in M?(mon(({regd:'registry',chg:'changes',web:'web',fw:'firewall',ws:'winsec',aid:'ai'})[k])?'on':'off'):'';
+  // edges + particles (rebuilt only when an edge's level changes, so dots don't jump)
+  const parts=$('#fparts');let changed=false;
+  FE.forEach((e,i)=>{let lv=L[e[2]]??1;if(e[0]==='excl'&&!on.realtime&&e[1]==='rt')lv=0;
+    const path=$('#fe'+i);path.setAttribute('class','fe l'+lv+(e[3]===1?' red':e[3]===2?' back':''));
+    if(FLOW.lv[i]!==lv){FLOW.lv[i]=lv;changed=true;const old=$('#fpg'+i);if(old)old.remove();
+      if(lv>0){const n=e[3]===1?(lv>=2?2:1):lv===3?4:lv===2?3:1,dur=e[3]===1?(lv>=2?2.2:6):lv===3?1.6:lv===2?2.8:7,cls=e[3]===1?'fp red':e[3]===2?'fp grn':'fp',r=lv>=2?3.2:2.4;
+        let g='<g id="fpg'+i+'" opacity="'+(lv===1?0.55:1)+'">';for(let j=0;j<n;j++)g+='<circle class="'+cls+'" r="'+r+'"><animateMotion dur="'+dur+'s" repeatCount="indefinite" begin="-'+(dur*j/n).toFixed(2)+'s"><mpath href="#fe'+i+'"/></animateMotion></circle>';
+        parts.insertAdjacentHTML('beforeend',g+'</g>')}}});
+}
 let EXCL=null;
 async function loadExcl(){try{EXCL=await api('/api/exclusions')}catch(e){EXCL={error:'agent not reachable'}}renderExcl()}
 function renderExcl(){const el=$('#exclList');if(!el||!EXCL)return;if(EXCL.error){el.innerHTML='<div class="muted small">'+esc(EXCL.error)+'</div>';return}
   const S=EXCL.scopes||{},T=EXCL.types||{},it=EXCL.items||[];
   el.innerHTML=it.length?'<table><tr><th>Excluded</th><th>Type</th><th>Left out of</th><th></th></tr>'+it.map(i=>'<tr><td><span class="mono" style="overflow-wrap:anywhere">'+esc(i.value)+'</span>'+(i.note?'<div class="muted small">'+esc(i.note)+'</div>':'')+(i.risk?'<div class="small s-warning">⚠ '+esc(i.risk.charAt(0).toUpperCase()+i.risk.slice(1))+'</div>':'')+'</td><td class="small">'+esc(T[i.type]||i.type)+'</td><td class="small">'+esc(S[i.scope]||i.scope)+'</td><td style="text-align:right"><button class="link" data-act="ex-del" data-id="'+esc(i.id)+'" data-n="'+esc(i.value)+'" type="button">Remove</button></td></tr>').join('')+'</table>':'<div class="empty" style="padding:12px">No exclusions of your own - nAV scans and watches everything except the built-in list below.</div>'}
-async function loadSettings(){await loadSettings0();loadExcl()}
-async function loadSettings0(){
+async function loadSettings(){
   api('/api/app/update').then(renderAppUpdate);
   CFG=await api('/api/config');const st=S&&S.signatures.status||{},src=st.sources||{},u=await api('/api/update');
   $('#sigInfo').innerHTML=st.finished?'<table><tr><td>Database version</td><td class="mono">'+esc(st.version)+' · '+bytes(st.size)+' · built '+when(st.finished)+' in '+st.seconds+'s</td></tr>'+
@@ -712,13 +861,6 @@ async function loadSettings0(){
    '<div>Enabled</div><div>'+chk('s_rt',r.enabled,'Watch files as they are written')+'</div>'+
    '<div>Process monitor</div><div>'+chk('s_pm',r.process_monitor,'Scan every program (and script) when it starts; kill it if malicious')+'</div>'+
    '<div>USB drives</div><div>'+chk('s_usb',r.watch_removable,'Watch and scan removable drives when connected')+'</div>'+
-   '<div>Watched folders</div><div><textarea id="s_watch" rows="4">'+esc(r.watch_paths.join('\n'))+'</textarea></div>'+
-   '<div class="h">Exclusions</div>'+
-   '<div style="grid-column:1/-1"><div class="muted small" style="margin-bottom:8px">Folders, drives, files or file types nAV leaves alone - for big trusted folders (games, virtual machines, build output) or a drive that slows scans down. Every exclusion is a place malware could hide, so keep them narrow. A folder you scan yourself (right-click → Scan with nAV) is still scanned.</div>'+
-   '<div id="exclList"><div class="muted small">Loading…</div></div>'+
-   '<div class="row" style="margin-top:10px;flex-wrap:wrap;gap:8px"><input type="text" id="exVal" placeholder="D:\\Games   or   E:   or   .iso   or   *\\build\\*" style="flex:1;min-width:260px"><button class="ghost" data-act="ex-pick" data-k="folder" type="button">Folder / drive…</button><button class="ghost" data-act="ex-pick" data-k="file" type="button">File…</button></div>'+
-   '<div class="row" style="margin-top:8px;flex-wrap:wrap;gap:8px"><select id="exScope">'+[['all','From scans and real-time'],['scan','From scans only'],['watch','From real-time only']].map(([v,l])=>'<option value="'+v+'">'+l+'</option>').join('')+'</select><input type="text" id="exNote" placeholder="Why (optional)" style="flex:1;min-width:180px"><button class="primary" data-act="ex-add" type="button">Add exclusion</button></div>'+
-   '<details class="more" data-k="exbuiltin" style="margin-top:12px"><summary>Built-in exclusions ('+r.exclude_paths.length+' folders: nAV\'s own data, browser caches, Windows search…)</summary><div style="margin-top:8px"><div class="muted small" style="margin-bottom:6px">Skipped by real-time watching and by scans. Changes here are saved with the Save button.</div><textarea id="s_excl" rows="6">'+esc(r.exclude_paths.join('\n'))+'</textarea><div class="muted small" style="margin-top:6px">Folders with these names are skipped everywhere: '+esc((r.exclude_dir_names||[]).join(', '))+'</div></div></details></div>'+
    '<div class="h">When a threat is found</div>'+
    '<div>Signature / YARA match</div><div>'+chk('s_aq',a.auto_quarantine,'Quarantine automatically')+' &nbsp; '+chk('s_kill',a.kill_process,'Kill processes running it')+'</div>'+
    '<div>Heuristic alerts</div><div class="row"><span class="muted small">Auto-quarantine when score ≥</span><input type="number" id="s_hq" value="'+a.quarantine_heuristic_min_score+'" style="width:80px"><span class="muted small">(0 = never, just alert)</span></div>'+
@@ -746,7 +888,7 @@ async function loadSettings0(){
    '<div class="muted small" style="margin-top:6px">'+((CFG.reputation||{}).virustotal_key?'<span class="s-good">✓ Key set</span> - ':'')+'Asks 70+ antivirus engines about unknown files. Only the file\'s fingerprint (SHA-256) is sent, never the file. Free keys allow 500 lookups a day and are for personal, non-commercial use. Clear the field and save to turn it off.</div><div id="vtOut" class="small" style="margin-top:4px"></div></div>';
 }
 $('#btnSave').onclick=async()=>{const lines=id=>$(id).value.split('\n').map(s=>s.trim()).filter(Boolean);
-  const r=await api('/api/config',{realtime:{enabled:$('#s_rt').checked,process_monitor:$('#s_pm').checked,watch_removable:$('#s_usb').checked,watch_paths:lines('#s_watch'),exclude_paths:lines('#s_excl')},
+  const r=await api('/api/config',{realtime:{enabled:$('#s_rt').checked,process_monitor:$('#s_pm').checked,watch_removable:$('#s_usb').checked},
     actions:{auto_quarantine:$('#s_aq').checked,kill_process:$('#s_kill').checked,quarantine_heuristic_min_score:+$('#s_hq').value||0,notify:$('#s_notify').checked},
     scan:{heuristic_level:+$('#s_hl').value,archives:$('#s_arc').checked,packed:$('#s_pack').checked,max_file_mb:+$('#s_max').value||200},
     schedule:{quick_scan_time:$('#s_qt').value,full_scan_day:$('#s_fd').value,full_scan_time:$('#s_ft').value,update_every_hours:+$('#s_up').value||0},
@@ -1177,6 +1319,13 @@ async function extAct(a,b){
     if(r.confirm){if(!confirm(r.confirm+'\n\nExclude it anyway?'))return;r=await api('/api/exclusions',Object.assign(body,{force:true}))}
     if(r.ok){toast('✓ Excluded: '+r.item.value);$('#exVal').value='';$('#exNote').value='';loadExcl()}else toast('⚠ '+(r.error||'Not added'))}
   else if(a==='ex-del'){if(!confirm('Remove this exclusion?\n\n'+b.dataset.n+'\n\nnAV will scan and watch it again.'))return;const r=await api('/api/exclusions',{action:'remove',id:b.dataset.id});if(r.ok){toast('✓ Exclusion removed');loadExcl()}else toast('⚠ '+(r.error||'Not removed'))}
+  else if(a==='ex-wpick'){toast('A Windows dialog opened - it may be behind this window');const r=await api('/api/exclusions',{action:'pick',kind:'folder'});if(r.path){$('#wVal').value=r.path;$('#wVal').focus()}}
+  else if(a==='ex-wadd'){const v=$('#wVal').value.trim().replace(/[\\/]+$/,'')||'';const cur=((COV||{}).realtime||{}).watch_paths||[];
+    if(!/^[A-Za-z]:(\\|$)/.test(v)){toast('Use a full path such as D:\\Work or a drive such as E:');return}
+    const p=/^[A-Za-z]:$/.test(v)?v+'\\':v;if(cur.some(x=>x.toLowerCase().replace(/[\\/]+$/,'')===p.toLowerCase().replace(/[\\/]+$/,''))){toast('Already watched');return}
+    if(await saveWatch(cur.concat([p])))$('#wVal').value=''}
+  else if(a==='ex-wdel'){if(!confirm('Stop watching this folder in real time?\n\n'+b.dataset.p+'\n\nFiles written there are then only checked by scans and when a program from it starts.'))return;await saveWatch((((COV||{}).realtime||{}).watch_paths||[]).filter(x=>x!==b.dataset.p))}
+  else if(a==='ex-builtin'){const ls=$('#s_excl').value.split('\n').map(s=>s.trim()).filter(Boolean);const r=await api('/api/config',{realtime:{exclude_paths:ls}});if(r.error||r._ok===false)toast('⚠ Not saved');else{COV=r;$('#s_excl').dataset.dirty='';toast('✓ Built-in list saved - real-time protection restarts')}}
   else if(a==='ex-pick'){toast('A Windows dialog opened - it may be behind this window');const r=await api('/api/exclusions',{action:'pick',kind:b.dataset.k});if(r.path){$('#exVal').value=r.path;$('#exVal').focus()}}
   else if(a==='vt-key'){const o=$('#vtOut'),key=$('#s_vt').value.trim();o.textContent=key?'Checking the key with VirusTotal…':'Saving…';const r=await api('/api/vtkey',{key});o.innerHTML=r.ok?'<span class="s-good">✓ '+(key?'Key valid and saved':'Reputation lookups are off')+'</span>':'<span class="s-critical">⚠ '+esc(r.error)+'</span>';if(r.ok){CFG.reputation={virustotal_key:key}}}
   else if(a==='vt-check'){toast('Asking VirusTotal…');const r=await api('/api/reputation',b.dataset.sha?{sha256:b.dataset.sha}:{path:b.dataset.path});const s=document.createElement('div');s.className='small';s.innerHTML=r.error?'<span class="s-critical">'+esc(r.error)+'</span>':vtText(r)+(r.status==='known'?' <a href="https://www.virustotal.com/gui/file/'+esc(r.sha256)+'" target="_blank" rel="noopener">Details ↗</a>':'');b.parentNode.querySelectorAll('.vtres').forEach(x=>x.remove());s.classList.add('vtres');b.parentNode.appendChild(s)}

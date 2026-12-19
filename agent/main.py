@@ -169,6 +169,16 @@ class Agent:
         except Exception:
             return None
 
+    def coverage(self):
+        """What real-time protection watches and what is left out (Watched & Excluded page, Overview tiles)."""
+        import exclusions
+        c = self.rt.cfg if getattr(self.rt, "cfg", None) else config.load()["realtime"]
+        mine = exclusions.items()
+        return {"watch_paths": list(c.get("watch_paths", [])), "watch_removable": bool(c.get("watch_removable")),
+                "excluded": len(mine), "excluded_scan": sum(1 for i in mine if i.get("scope") in ("all", "scan")),
+                "excluded_watch": sum(1 for i in mine if i.get("scope") in ("all", "watch")),
+                "builtin": len(c.get("exclude_paths", []))}
+
     def state(self):
         up = updater.read_status() or {}
         today = store.counters(1).get(time.strftime("%Y-%m-%d"), {})
@@ -187,6 +197,7 @@ class Agent:
             "today": today,
             "quarantine_count": len(actions.quarantine_list()),
             "allowlist_count": len(store.allowlist()),
+            "coverage": self.coverage(),
             "driver": self.state_driver(),
             "modules": self.modules.summary(),
             "posture": self.posture(),
