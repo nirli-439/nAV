@@ -291,6 +291,8 @@ def notify(title, msg, category="threats", severity="info", popup_since=None):
     n = cfg.get("notifications", {})
     if not (n.get("popups", True) and n.get(category, True) and cfg["actions"].get("notify", True)):
         return
+    if severity == "info" and not n.get("popup_info", False):
+        return                    # routine news (scan finished clean, module on, updated...) stays in the bell list
     if popup_since and alert_cb:
         try:
             return alert_cb(popup_since)

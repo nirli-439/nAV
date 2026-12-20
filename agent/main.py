@@ -89,16 +89,18 @@ class Agent:
         cfg = config.load()
         self.port = cfg["web"]["port"]
         self.admin = is_admin()
-        self.rt_pool = pool.WorkerPool("rt", 2, self.worker_init)
-        self.scan_pool = pool.WorkerPool("scan", max(2, min(4, (os.cpu_count() or 4) // 2)), self.worker_init,
-                                         idle_timeout=90)     # scans are occasional: free ~1 GB between them
+        # real-time + driver pre-execution checks share one pool: one warm engine copy (~150 MB each),
+        # up to two more start only under bursts and exit after a minute idle
+        self.rt_pool = pool.WorkerPool("rt", 3, self.worker_init, idle_timeout=60, keep_warm=1)
+        self.scan_pool = pool.WorkerPool("scan", 2, self.worker_init, idle_timeout=60,
+                                         background=True)     # low CPU / disk priority; freed between scans
         self.rt = realtime.RealTime(self.rt_pool)
         self.jobs = jobs.Jobs(self.scan_pool, self.rt, self.reload_engine)
         self.appupdate = appupdate.AppUpdater()
         self.rt.on_new_drive = lambda root: self._safe(
             lambda: self.jobs.start_scan("usb", [root]) if self.modules.mods["malware"].enabled() else None)
         self.proc = procmon.ProcMon(self.rt)
-        self.exec_pool = pool.WorkerPool("exec", 2, self.worker_init)
+        self.exec_pool = self.rt_pool
         self.driver = None
         if self.admin:
             import driverclient
@@ -108,8 +110,8 @@ class Agent:
             import tray as traymod
             self.tray = traymod.Tray(self)
             actions.notify_cb = self.tray.notify
-        if _has_webview():                   # nAV's own notification window instead of the Windows toast
-            actions.notify_cb = lambda title, msg: launch_app("--toast", "%.3f" % (time.time() - 3))
+        # small native Windows notifications (no extra WebView2 process per pop-up);
+        # nAV's own window is kept only for real detections (alert_cb)
         actions.alert_cb = lambda since: launch_app("--alert", "%.3f" % since)
         self.modules = modules.Manager(self, MODULES)
         self.web = web.serve(self, self.port)
@@ -135,7 +137,6 @@ class Agent:
     def reload_engine(self):
         self.rt_pool.reload()
         self.scan_pool.reload()
-        self.exec_pool.reload()
         if self.driver:
             self.driver.cache.clear()
         self.rt.recent.clear()

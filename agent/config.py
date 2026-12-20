@@ -93,7 +93,7 @@ DEFAULTS = {
     "web": {"port": 8765},
     # pop-up alerts per category (everything is also kept in the dashboard's notification list)
     # suspicious_min_score: heuristic score that earns a pop-up (lower = bell list only)
-    "notifications": {"popups": True, "suspicious_min_score": 90, "threats": True, "scans": True, "updates": True, "modules": True,
+    "notifications": {"popups": True, "popup_info": False, "suspicious_min_score": 90, "threats": True, "scans": True, "updates": True, "modules": True,
                       "protection": True, "web": True, "vpn": True, "privacy": True, "ai": True, "soc": True, "changes": True},
     "reputation": {"virustotal_key": ""},      # free key from virustotal.com: file hashes are looked up, files never sent
     "ui": {"splash_on_startup": True},

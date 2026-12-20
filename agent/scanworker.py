@@ -40,6 +40,9 @@ def make_opts(o):
 
 
 def main():
+    if os.environ.get("NAV_BACKGROUND") == "1":
+        # PROCESS_MODE_BACKGROUND_BEGIN: idle CPU, very low I/O and memory priority - scans yield to the user
+        ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x00100000)
     address, init_path = sys.argv[1], sys.argv[2]
     authkey = read_key()
     init = json.loads(open(init_path, encoding="utf-8").read())

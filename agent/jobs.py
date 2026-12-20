@@ -18,11 +18,18 @@ import updater
 
 log = logging.getLogger("jobs")
 DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+# package / browser caches: huge, rewritten constantly, and checked by real-time protection when used.
+# Quick and full scans skip them (a folder you pick yourself is still scanned in full).
+CACHE_DIRS = ("\\npm-cache\\", "\\.nuget\\packages\\", "\\nuget\\v3-cache\\", "\\pip\\cache\\",
+              "\\ms-playwright\\", "\\cache_data\\", "\\code cache\\", "\\gpucache\\", "\\.gradle\\caches\\",
+              "\\.m2\\repository\\", "\\.cargo\\registry\\", "\\go\\pkg\\mod\\", "\\yarn\\cache\\",
+              "\\pnpm\\store\\", "\\windows\\winsxs\\", "\\windows\\installer\\", "\\$recycle.bin\\")
 
 
 class ScanJob:
-    def __init__(self, kind, paths, pool, rt, opts=None):
+    def __init__(self, kind, paths, pool, rt, opts=None, background=False):
         self.id = uuid.uuid4().hex[:10]
+        self.threads = 1 if background else pool.size      # scheduled scans: one file at a time
         self.kind, self.paths, self.pool, self.rt = kind, paths, pool, rt
         self.opts = dict(config.load()["scan"], **(opts or {}))
         self.cancel = False
@@ -40,6 +47,9 @@ class ScanJob:
                 continue
             # a folder you asked to scan yourself is scanned even if it is excluded; quick, full and USB scans skip it
             check = excl if self.kind in ("quick", "full", "usb") or not excl(os.path.join(root, "x")) else (lambda p: False)
+            if self.kind in ("quick", "full"):
+                base = check
+                check = lambda p, base=base: any(c in p.lower() for c in CACHE_DIRS) or base(p)   # noqa: E731
             for dp, dn, fn in os.walk(root):
                 if self.cancel:
                     return
@@ -87,20 +97,20 @@ class ScanJob:
 
     def run(self):
         store.add_event("scan", "info", "%s scan started" % self.kind.title(), self.s["path"], "scan")
-        if self.kind in ("quick", "full", "usb"):
+        if self.kind == "usb":
             actions.notify("%s scan started" % ("USB" if self.kind == "usb" else self.kind.title()),
                            "nAV is scanning %s" % (self.s["path"] if self.kind == "usb" else
                                                    "your important folders" if self.kind == "quick" else "all drives"),
                            "scans", "info")
         threading.Thread(target=self.count, daemon=True).start()
         try:
-            with cf.ThreadPoolExecutor(self.pool.size) as ex:
+            with cf.ThreadPoolExecutor(self.threads) as ex:
                 pending = set()
                 for f in self.files():
                     if self.cancel:
                         break
                     pending.add(ex.submit(self.one, f))
-                    if len(pending) >= self.pool.size * 4:
+                    if len(pending) >= self.threads * 4:
                         done, pending = cf.wait(pending, return_when=cf.FIRST_COMPLETED)
                 cf.wait(pending)
             self.s["state"] = "cancelled" if self.cancel else "done"
@@ -138,7 +148,7 @@ class Jobs:
         threading.Thread(target=self._scheduler, daemon=True, name="scheduler").start()
 
     # ---- scans
-    def start_scan(self, kind, paths=None, opts=None):
+    def start_scan(self, kind, paths=None, opts=None, background=False):
         with self.lock:
             if self.current and self.current.s["state"] == "running":
                 raise RuntimeError("A scan is already running")
@@ -149,7 +159,7 @@ class Jobs:
             paths = [p for p in (paths or []) if os.path.exists(p)]
             if not paths:
                 raise RuntimeError("Nothing to scan (path not found)")
-            job = ScanJob(kind, paths, self.pool, self.rt, opts)
+            job = ScanJob(kind, paths, self.pool, self.rt, opts, background)
             self.current = job
         threading.Thread(target=job.run, daemon=True, name="scan-" + job.id).start()
         return job.s
@@ -182,9 +192,9 @@ class Jobs:
                 store.add_event("update", "info", "Signatures updated: %s signatures" % format(total, ","),
                                 "", "updater", {"sources": st["sources"], "yara_dropped": st.get("yara_dropped_count")})
                 delta = total - before
-                actions.notify("Signatures updated",
+                store.add_notification("updates", "info", "Signatures updated",
                                "%s signatures%s" % (format(total, ","), (" (%+d)" % delta) if before and delta else ""),
-                               "updates", "info")
+                               )
             except Exception as e:
                 log.exception("update failed")
                 self.update_state["error"] = str(e)
@@ -251,10 +261,10 @@ class Jobs:
         if not busy and self._due("full", sch.get("full_scan_time"), 7 * 86400, sch.get("full_scan_day") or "sun"):
             self._mark("full")
             self._mark("quick")
-            self.start_scan("full")
+            self.start_scan("full", background=True)
         elif not busy and self._due("quick", sch.get("quick_scan_time"), 86400):
             self._mark("quick")
-            self.start_scan("quick")
+            self.start_scan("quick", background=True)
 
 
 def fixed_drives():

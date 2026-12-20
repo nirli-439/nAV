@@ -15,6 +15,8 @@ import config
 
 log = logging.getLogger("pool")
 NO_WINDOW = 0x08000000
+BELOW_NORMAL = 0x00004000
+IDLE_PRIORITY = 0x00000040
 _ids = itertools.count(1)
 
 
@@ -40,7 +42,8 @@ class Worker:
              str(self.pool.init_path)],
             stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
             stderr=open(config.LOG_DIR / ("worker-%s.log" % self.pool.name), "ab"),
-            creationflags=NO_WINDOW, cwd=str(config.ROOT))
+            creationflags=NO_WINDOW | (IDLE_PRIORITY if self.pool.background else BELOW_NORMAL),
+            env=dict(os.environ, NAV_BACKGROUND="1" if self.pool.background else "0"), cwd=str(config.ROOT))
         # the pipe authkey goes over stdin, never on the (world-readable) command line
         try:
             self.proc.stdin.write(self.pool.authkey.hex().encode() + b"\n")
@@ -92,13 +95,15 @@ class Worker:
 
 
 class WorkerPool:
-    def __init__(self, name, size, init_provider, idle_timeout=None):
+    def __init__(self, name, size, init_provider, idle_timeout=None, background=False, keep_warm=0):
         """idle_timeout: seconds a started worker may sit unused before it exits (None = keep warm).
         Each worker holds its own copy of the engine + signatures (~150-230 MB), so pools that only
         run occasionally (scheduled / manual scans) should not keep theirs around."""
         self.name = name
         self.size = size
         self.idle_timeout = idle_timeout
+        self.background = background            # idle CPU + very low disk/memory priority (scans)
+        self.keep_warm = keep_warm              # started workers the reaper always leaves running
         self.init_provider = init_provider      # () -> dict for the worker init json
         self.gen = 0
         self.authkey = os.urandom(32)
@@ -106,7 +111,7 @@ class WorkerPool:
         self.address = self.listener.address
         self.init_path = config.DATA_DIR / ("worker-init-%s.json" % name)
         self._accept_lock = threading.Lock()
-        self.idle = queue.Queue()
+        self.idle = queue.LifoQueue()       # reuse the warm worker; extra ones start only under load
         self.write_init()
         self.workers = [Worker(self) for _ in range(size)]
         for w in self.workers:
@@ -118,6 +123,8 @@ class WorkerPool:
         while True:
             time.sleep(max(5, min(30, self.idle_timeout / 2)))
             for w in self.workers:
+                if sum(1 for x in self.workers if x.conn is not None) <= self.keep_warm:
+                    break
                 if w.conn is None or time.time() - w.last < self.idle_timeout:
                     continue
                 if not w.lock.acquire(blocking=False):

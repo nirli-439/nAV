@@ -417,9 +417,8 @@ def main():
             user32.ShowWindow(h, 9)            # SW_RESTORE
             user32.SetForegroundWindow(h)
         return
-    if "--no-splash" not in args or get_state() is None:
-        if get_state() is None:
-            start_agent()
+    if get_state(timeout=0.5) is None:       # splash only while the agent is still starting
+        start_agent()
         splash(boot=False)
     window(url)
 
