@@ -3,7 +3,6 @@ import itertools
 import json
 import logging
 import os
-import queue
 import subprocess
 import sys
 import threading
@@ -111,11 +110,10 @@ class WorkerPool:
         self.address = self.listener.address
         self.init_path = config.DATA_DIR / ("worker-init-%s.json" % name)
         self._accept_lock = threading.Lock()
-        self.idle = queue.LifoQueue()       # reuse the warm worker; extra ones start only under load
         self.write_init()
         self.workers = [Worker(self) for _ in range(size)]
-        for w in self.workers:
-            self.idle.put(w)
+        self.free = list(self.workers)
+        self.cond = threading.Condition()
         if idle_timeout:
             threading.Thread(target=self._reaper, daemon=True, name="pool-reap:" + name).start()
 
@@ -155,8 +153,23 @@ class WorkerPool:
         self.write_init()
         self.gen += 1
 
+    def _take(self):
+        """Always the first free worker that is already running, else the first free one: extra
+        workers start - and stay busy - only while the ones before them are all scanning."""
+        with self.cond:
+            while not self.free:
+                self.cond.wait()
+            w = min(self.free, key=lambda x: (x.conn is None, self.workers.index(x)))
+            self.free.remove(w)
+            return w
+
+    def _give(self, w):
+        with self.cond:
+            self.free.append(w)
+            self.cond.notify()
+
     def scan(self, path, opts=None, timeout=90):
-        w = self.idle.get()
+        w = self._take()
         w.lock.acquire()
         try:
             return w.scan(path, opts or {}, timeout)
@@ -167,11 +180,11 @@ class WorkerPool:
         finally:
             w.last = time.time()
             w.lock.release()
-            self.idle.put(w)
+            self._give(w)
 
     def shutdown(self):
-        while not self.idle.empty():
-            self.idle.get().stop()
+        for w in self.workers:
+            w.stop()
         try:
             self.listener.close()
         except Exception:

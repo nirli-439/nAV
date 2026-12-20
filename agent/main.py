@@ -90,8 +90,8 @@ class Agent:
         self.port = cfg["web"]["port"]
         self.admin = is_admin()
         # real-time + driver pre-execution checks share one pool: one warm engine copy (~150 MB each),
-        # up to two more start only under bursts and exit after a minute idle
-        self.rt_pool = pool.WorkerPool("rt", 3, self.worker_init, idle_timeout=60, keep_warm=1)
+        # a second starts only while the first is busy and exits after a minute idle
+        self.rt_pool = pool.WorkerPool("rt", 2, self.worker_init, idle_timeout=60, keep_warm=1)
         self.scan_pool = pool.WorkerPool("scan", 2, self.worker_init, idle_timeout=60,
                                          background=True)     # low CPU / disk priority; freed between scans
         self.rt = realtime.RealTime(self.rt_pool)
@@ -152,7 +152,7 @@ class Agent:
     def resume(self):
         self.rt.paused_until = 0
         if not self.rt.enabled:
-            self.rt.start()
+            self.modules.set_enabled("realtime", True)      # also undoes "Turn off" from the tray
 
     def open_app(self, *args):
         launch_app(*args)

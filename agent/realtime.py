@@ -151,8 +151,9 @@ class RealTime:
 
     def pause(self, minutes):
         self.paused_until = time.time() + minutes * 60
-        store.add_event("info", "warning", "Real-time protection paused for %d min" % minutes, "", "realtime")
-        actions.notify("Protection paused", "Real-time protection is paused for %d minutes." % minutes,
+        span = "%d minutes" % minutes if minutes < 120 else "%d hours" % (minutes // 60)
+        store.add_event("info", "warning", "Real-time protection paused for " + span, "", "realtime")
+        actions.notify("Protection paused", "Real-time protection is paused for %s." % span,
                        "protection", "warning")
 
     @property
