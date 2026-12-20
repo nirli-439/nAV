@@ -89,7 +89,7 @@ class Agent:
         cfg = config.load()
         self.port = cfg["web"]["port"]
         self.admin = is_admin()
-        # real-time + driver pre-execution checks share one pool: one warm engine copy (~150 MB each),
+        # real-time file checks: one warm engine copy (~150 MB each),
         # a second starts only while the first is busy and exits after a minute idle
         self.rt_pool = pool.WorkerPool("rt", 2, self.worker_init, idle_timeout=60, keep_warm=1)
         self.scan_pool = pool.WorkerPool("scan", 2, self.worker_init, idle_timeout=60,
@@ -100,7 +100,8 @@ class Agent:
         self.rt.on_new_drive = lambda root: self._safe(
             lambda: self.jobs.start_scan("usb", [root]) if self.modules.mods["malware"].enabled() else None)
         self.proc = procmon.ProcMon(self.rt)
-        self.exec_pool = self.rt_pool
+        # driver pre-execution checks get their own warm worker: they must answer within 2.5 s
+        self.exec_pool = pool.WorkerPool("exec", 2, self.worker_init, idle_timeout=60, keep_warm=1)
         self.driver = None
         if self.admin:
             import driverclient
@@ -137,6 +138,7 @@ class Agent:
     def reload_engine(self):
         self.rt_pool.reload()
         self.scan_pool.reload()
+        self.exec_pool.reload()
         if self.driver:
             self.driver.cache.clear()
         self.rt.recent.clear()
